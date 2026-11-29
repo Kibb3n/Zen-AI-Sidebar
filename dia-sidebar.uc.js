@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "2.15.0";
+  const VERSION = "2.16.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -105,6 +105,7 @@
     close: "M4 4l8 8M12 4l-8 8",
     send: "M8 13V3M3.5 7.5L8 3l4.5 4.5",
     stop: "M5 3.5h6A1.5 1.5 0 0 1 12.5 5v6a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 11V5A1.5 1.5 0 0 1 5 3.5z",
+    pause: "M5.2 3.5h1.6a.7.7 0 0 1 .7.7v7.6a.7.7 0 0 1-.7.7H5.2a.7.7 0 0 1-.7-.7V4.2a.7.7 0 0 1 .7-.7zM9.2 3.5h1.6a.7.7 0 0 1 .7.7v7.6a.7.7 0 0 1-.7.7H9.2a.7.7 0 0 1-.7-.7V4.2a.7.7 0 0 1 .7-.7z",
     history: "M8 3.2a4.8 4.8 0 1 1-4.5 3.2M2.6 3v3.4H6M8 5.6V8l1.7 1.1",
     plus: "M8 3.5v9M3.5 8h9",
     minus: "M3.5 8h9",
@@ -127,7 +128,7 @@
     globe: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c1.6 1.5 2.4 3.4 2.4 5.5S9.6 12 8 13.5C6.4 12 5.6 10.1 5.6 8S6.4 4 8 2.5z",
     drop: "M8 11V3M4.5 6.5L8 3l3.5 3.5M3 11.5v1A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-1",
   };
-  const FILLED = new Set(["stop", "play"]);
+  const FILLED = new Set(["stop", "play", "pause"]);
 
   // ---------- styles (embedded so script and CSS always match) ----------
   const CSS = `
@@ -413,6 +414,7 @@
   .dia-send:not([disabled]):hover { transform: scale(1.07); }
   .dia-send:active { transform: scale(0.92); }
   .dia-send[disabled] { opacity: 0.3; cursor: default; }
+  .dia-send.dia-pausing { opacity: 0.55; pointer-events: none; }
   .dia-addnote { font-size: 12px; color: var(--mute); padding: 0 2px; animation: dia-fade 0.3s ease both; }
   .dia-webstatus { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 12px; line-height: 1.3; color: var(--accent); cursor: pointer; animation: dia-fade 0.3s ease both; }
   .dia-webstatus .dia-svg { width: 14px; height: 14px; flex: none; stroke-width: 1.8; }
@@ -3073,7 +3075,7 @@
         sum.hidden = false;
         const parts = done.map((s) => s.doneLabel || s.label);
         const lead = parts.length > 2 ? `${parts[0]} · ${parts[1]} · +${parts.length - 2}` : parts.join(" · ");
-        sumText.textContent = (mode === "stopped" ? "Stopped · " : "") + lead + (ended && total >= 3000 ? " · " + fmt(total) : "");
+        sumText.textContent = (mode === "stopped" ? "Paused · " : "") + lead + (ended && total >= 3000 ? " · " + fmt(total) : "");
         const ico = done[0].ico || "check";
         if (ico !== sumKey) { sumKey = ico; sumIco.replaceChildren(icon(ico)); }
       }
@@ -3359,6 +3361,9 @@
     const srcKey = () => { const u = srcUrl(); return u ? (ytId(u) || u.split("#")[0]) : ""; };
     const isVid = () => !!ytId(srcUrl() || "");
     const hasContent = () => !!(input?.value.trim() || refs.length || skill);
+    // The page card that the chat adds by itself after your first message is not something you are about to send. Counting it made the
+    // button show "send" (and queue an empty message) instead of pause while an answer was being written.
+    const hasNewContent = () => !!(input?.value.trim() || refs.some((r) => !r.pageSource) || skill);
     const nearBottom = () => logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
     const scrollDown = (smooth) => logEl?.scrollTo({ top: logEl.scrollHeight, behavior: smooth ? "smooth" : "auto" });
     const autosize = () => {
@@ -3367,11 +3372,16 @@
       const sh = input.scrollHeight;
       input.style.height = sh > 0 ? Math.min(sh, 140) + "px" : "";
     };
+    let lastSendMode = "";
     function updateSend() {
       if (!sendBtn) return;
-      const stopMode = busy && !hasContent();
-      sendBtn.replaceChildren(icon(stopMode ? "stop" : "send"));
-      sendBtn.title = stopMode ? "Stop generating" : busy ? "Queue this message" : "Send";
+      const pauseMode = busy && !hasNewContent();
+      const mode = pauseMode ? "pause" : "send";
+      sendBtn.replaceChildren(icon(mode));
+      if (mode !== lastSendMode) { lastSendMode = mode; bump(sendBtn.firstChild, [{ opacity: 0, transform: "scale(0.6)" }, { opacity: 1, transform: "none" }], 200); }
+      const pausing = busy && stopped; // clicked, waiting for the answer to wind down
+      sendBtn.classList.toggle("dia-pausing", pausing);
+      sendBtn.title = pausing ? "Pausing…" : pauseMode ? "Pause. You can resume it afterwards" : busy ? "Queue this message" : "Send";
       sendBtn.disabled = !busy && !hasContent();
     }
     const setBusy = (b) => { busy = b; panel?.classList.toggle("dia-working", b); updateSend(); };
@@ -4613,6 +4623,7 @@
       stopped = true;
       drainAfter = sendNext;
       ctrl?.abort();
+      updateSend(); // shows "Pausing…" right away
       if (!generating) { // still reading the page
         gen++;
         setBusy(false);
@@ -5307,7 +5318,7 @@
         const fs = [...(e.clipboardData?.files || [])];
         if (fs.length) { e.preventDefault(); addFiles(fs); }
       });
-      sendBtn = h("button", { className: "dia-send", onclick: () => (busy && !hasContent() ? stop() : submit()) });
+      sendBtn = h("button", { className: "dia-send", onclick: () => (busy && !hasNewContent() ? stop() : submit()) });
       sendBtn.addEventListener("mousedown", (e) => e.preventDefault()); // keep typing focus in the box after sending
       const addBtn = h("button", { className: "dia-icon dia-add", title: "Attach files, add tabs, Skills", onclick: (e) => { e.stopPropagation(); plusMenu(); } }, icon("plus"));
       webBtnEl = h("button", { className: "dia-icon dia-webbtn", title: "Let the assistant search the internet. Without it, it only uses links on the page you're on.", onclick: () => setWeb(!webOn) }, icon("globe"));
