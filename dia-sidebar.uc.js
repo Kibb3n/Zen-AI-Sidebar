@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "2.16.0";
+  const VERSION = "1.0.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -129,6 +129,25 @@
     drop: "M8 11V3M4.5 6.5L8 3l3.5 3.5M3 11.5v1A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-1",
   };
   const FILLED = new Set(["stop", "play", "pause"]);
+
+  // Provider logos in the setup guide: MIT-licensed artwork from LobeHub Icons (github.com/lobehub/lobe-icons). The marks belong to their owners.
+  const LOGOS = {
+    apple: {  d: "M11.932 6.908c.95 0 2.727-1.291 4.595-1.1.782.032 2.976.316 4.388 2.38-.113.069-2.622 1.528-2.593 4.565.034 3.617 3.166 4.828 3.221 4.85-.029.086-.506 1.723-1.658 3.416-1.002 1.463-2.039 2.919-3.675 2.95-1.606.03-2.125-.955-3.96-.955s-2.409.923-3.931.984c-1.581.06-2.78-1.58-3.79-3.037-2.065-2.98-3.64-8.422-1.527-12.087 1.051-1.824 2.93-2.98 4.969-3.009 1.549-.032 3.011 1.043 3.96 1.043zM16.552 0c.153 1.407-.411 2.817-1.251 3.833-.837 1.013-2.214 1.804-3.555 1.7-.185-1.378.495-2.814 1.27-3.712C13.883.805 15.346.05 16.553 0z" },
+    gemini: { c: "#3186FF", d: "M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" },
+    claude: { c: "#D97757", d: "M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" },
+    openai: {  d: "M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z" },
+    deepseek: { c: "#4D6BFE", d: "M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z" },
+    ollama: {  d: "M7.905 1.09c.216.085.411.225.588.41.295.306.544.744.734 1.263.191.522.315 1.1.362 1.68a5.054 5.054 0 012.049-.636l.051-.004c.87-.07 1.73.087 2.48.474.101.053.2.11.297.17.05-.569.172-1.134.36-1.644.19-.52.439-.957.733-1.264a1.67 1.67 0 01.589-.41c.257-.1.53-.118.796-.042.401.114.745.368 1.016.737.248.337.434.769.561 1.287.23.934.27 2.163.115 3.645l.053.04.026.019c.757.576 1.284 1.397 1.563 2.35.435 1.487.216 3.155-.534 4.088l-.018.021.002.003c.417.762.67 1.567.724 2.4l.002.03c.064 1.065-.2 2.137-.814 3.19l-.007.01.01.024c.472 1.157.62 2.322.438 3.486l-.006.039a.651.651 0 01-.747.536.648.648 0 01-.54-.742c.167-1.033.01-2.069-.48-3.123a.643.643 0 01.04-.617l.004-.006c.604-.924.854-1.83.8-2.72-.046-.779-.325-1.544-.8-2.273a.644.644 0 01.18-.886l.009-.006c.243-.159.467-.565.58-1.12a4.229 4.229 0 00-.095-1.974c-.205-.7-.58-1.284-1.105-1.683-.595-.454-1.383-.673-2.38-.61a.653.653 0 01-.632-.371c-.314-.665-.772-1.141-1.343-1.436a3.288 3.288 0 00-1.772-.332c-1.245.099-2.343.801-2.67 1.686a.652.652 0 01-.61.425c-1.067.002-1.893.252-2.497.703-.522.39-.878.935-1.066 1.588a4.07 4.07 0 00-.068 1.886c.112.558.331 1.02.582 1.269l.008.007c.212.207.257.53.109.785-.36.622-.629 1.549-.673 2.44-.05 1.018.186 1.902.719 2.536l.016.019a.643.643 0 01.095.69c-.576 1.236-.753 2.252-.562 3.052a.652.652 0 01-1.269.298c-.243-1.018-.078-2.184.473-3.498l.014-.035-.008-.012a4.339 4.339 0 01-.598-1.309l-.005-.019a5.764 5.764 0 01-.177-1.785c.044-.91.278-1.842.622-2.59l.012-.026-.002-.002c-.293-.418-.51-.953-.63-1.545l-.005-.024a5.352 5.352 0 01.093-2.49c.262-.915.777-1.701 1.536-2.269.06-.045.123-.09.186-.132-.159-1.493-.119-2.73.112-3.67.127-.518.314-.95.562-1.287.27-.368.614-.622 1.015-.737.266-.076.54-.059.797.042zm4.116 9.09c.936 0 1.8.313 2.446.855.63.527 1.005 1.235 1.005 1.94 0 .888-.406 1.58-1.133 2.022-.62.375-1.451.557-2.403.557-1.009 0-1.871-.259-2.493-.734-.617-.47-.963-1.13-.963-1.845 0-.707.398-1.417 1.056-1.946.668-.537 1.55-.849 2.485-.849zm0 .896a3.07 3.07 0 00-1.916.65c-.461.37-.722.835-.722 1.25 0 .428.21.829.61 1.134.455.347 1.124.548 1.943.548.799 0 1.473-.147 1.932-.426.463-.28.7-.686.7-1.257 0-.423-.246-.89-.683-1.256-.484-.405-1.14-.643-1.864-.643zm.662 1.21l.004.004c.12.151.095.37-.056.49l-.292.23v.446a.375.375 0 01-.376.373.375.375 0 01-.376-.373v-.46l-.271-.218a.347.347 0 01-.052-.49.353.353 0 01.494-.051l.215.172.22-.174a.353.353 0 01.49.051zm-5.04-1.919c.478 0 .867.39.867.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zm8.706 0c.48 0 .868.39.868.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zM7.44 2.3l-.003.002a.659.659 0 00-.285.238l-.005.006c-.138.189-.258.467-.348.832-.17.692-.216 1.631-.124 2.782.43-.128.899-.208 1.404-.237l.01-.001.019-.034c.046-.082.095-.161.148-.239.123-.771.022-1.692-.253-2.444-.134-.364-.297-.65-.453-.813a.628.628 0 00-.107-.09L7.44 2.3zm9.174.04l-.002.001a.628.628 0 00-.107.09c-.156.163-.32.45-.453.814-.29.794-.387 1.776-.23 2.572l.058.097.008.014h.03a5.184 5.184 0 011.466.212c.086-1.124.038-2.043-.128-2.722-.09-.365-.21-.643-.349-.832l-.004-.006a.659.659 0 00-.285-.239h-.004z" },
+  };
+  function logoSvg(key) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "dia-logo-svg"); svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", LOGOS[key].d); path.setAttribute("fill", "currentColor"); path.setAttribute("fill-rule", "evenodd");
+    svg.append(path);
+    return svg;
+  }
+
 
   // ---------- styles (embedded so script and CSS always match) ----------
   const CSS = `
@@ -332,6 +351,8 @@
   .dia-chipsrc > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
   .dia-chipsrc > i { flex: none; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 28%, transparent); border-top-color: var(--accent); animation: dia-spin 0.8s linear infinite; }
   .dia-chipsrc.dia-ok > i { border: 0; background: var(--accent); animation: dia-pop 0.3s var(--ease); }
+  .dia-chipsrc.dia-halt { opacity: 0.7; }
+  .dia-chipsrc.dia-halt > i { border: 0; background: color-mix(in srgb, var(--mute) 60%, transparent); animation: none; }
   .dia-chipsrc.dia-bad { opacity: 0.55; }
   .dia-chipsrc.dia-bad > span { text-decoration: line-through; }
   .dia-chipsrc.dia-bad > i { border: 0; background: var(--danger); animation: none; }
@@ -572,7 +593,10 @@
   .dia-onb-cards, .dia-onb-rows { display: grid; gap: 10px; }
   .dia-onb-tile { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 750; font-size: 16px; color: #fff;
     background: linear-gradient(145deg, hsl(var(--h, 250) 78% 62%), hsl(calc(var(--h, 250) + 36) 80% 54%)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
-  .dia-onb-tile.dia-two { font-size: 13px; }
+  .dia-onb-tile.dia-logo { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 9%, transparent); }
+  .dia-onb-tile .dia-logo-svg { width: 22px; height: 22px; }
+  .dia-onb-tile.dia-logo .dia-svg { width: 18px; height: 18px; color: var(--mute); }
+  .dia-onb > .dia-onb-tile .dia-logo-svg { width: 30px; height: 30px; }
   .dia-onb-tile .dia-svg { width: 18px; height: 18px; }
   .dia-onb > .dia-onb-tile { width: 56px; height: 56px; border-radius: 18px; font-size: 24px; margin: 0 auto 2px; }
   .dia-onb-card { appearance: none; display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 14px 12px 12px; text-align: start; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: inherit; font: inherit; cursor: pointer;
@@ -707,8 +731,9 @@
     try { if (el?.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) el.animate(frames, { duration: ms, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }); } catch {}
   };
   const SHORTCUT = IS_MAC ? "⌘E" : "Ctrl+E";
+  const isLetterE = (e) => (/^[a-z]$/i.test(e.key || "") ? e.key.toLowerCase() === "e" : e.code === "KeyE");
   const isToggleKey = (e) =>
-    e.code === "KeyE" && !e.altKey && !e.shiftKey &&
+    isLetterE(e) && !e.altKey && !e.shiftKey &&
     (IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 
   window.__diaSidebar?.destroy();
@@ -842,18 +867,17 @@
   // The internet is only ever searched when the globe is on for that message (or @Web). Without it the assistant works from
   // the page that is already loaded and the links on that page, nothing else. (The old Automatic / Only when I ask / Off
   // setting is gone: it is always "manual" now, whatever an older version saved.)
-  const webMode = () => "manual";
   // "own": the assistant writes the query from the conversation, searches, reads the pages and answers from them (any model).
   // "builtin": Gemini/Claude run their own search tool, which picks its own queries.
   const ownSearch = () => pref("searchmode", "own") !== "builtin";
   // if Anthropic/Gemini reject their built-in search tool (plan, region, model), we search from the browser instead
   const searchBroken = new Set(); // providers whose built-in search tool was refused (remembered per provider)
   // messages that are clearly about live / outside information search even if the model wouldn't have chosen to
-  const WEB_HINT = /\b(latest|newest|currently|right now|today|tonight|tomorrow|yesterday|this (week|weekend|month|year)|news|headlines?|breaking|price of|how much (is|does|are|do)|cost of|weather|forecast|score|standings|who won|who is the (ceo|president|prime minister|founder)|release date|when (is|does|did|will)|stock|exchange rate|trending|near me|open now|search (the )?(web|online|for)|look (it |this |that |them )?up|google|find (it |this |that )?(out|online))\b|\b20(2[4-9]|3\d)\b/i;
   const ABOUT_PAGE = /\b(this|the|that) (page|article|video|post|site|text|document|paper|thread|email|tab)\b|\bsummari[sz]e\b|\bproofread\b|\btranslate\b/i;
   const WANTS_PAGE_LINKS = /\b(?:search|look through|check|follow|open|read|find|browse)\b.{0,70}\b(?:links?|hyperlinks?)\b|\b(?:links?|hyperlinks?)\b.{0,70}\b(?:embedded|on|in|from|within|inside)\b.{0,40}\b(?:page|site|website|article)\b/i;
-  const needsWeb = (t) => !!t && WEB_HINT.test(t) && (!ABOUT_PAGE.test(t) || /\b(search|look up|google|online)\b/i.test(t));
-  const keepHistory = () => bool("history", pref("savehistory", "true") !== "false");
+  // A private window must leave nothing on disk, so chats are never saved from it (or listed in it), whatever the setting says.
+  const IS_PRIVATE = (() => { try { return !!ChromeUtils.importESModule("resource://gre/modules/PrivateBrowsingUtils.sys.mjs").PrivateBrowsingUtils.isWindowPrivate(window); } catch { return false; } })();
+  const keepHistory = () => !IS_PRIVATE && bool("history", pref("savehistory", "true") !== "false");
   // Search provider settings. Google and DuckDuckGo need no API key; configured providers are
   // tried as fallbacks when an endpoint is unavailable or rate-limited.
   const searchEngine = () => ["duckduckgo", "google", "brave", "searxng"].includes(pref("searchengine", "duckduckgo")) ? pref("searchengine", "duckduckgo") : "duckduckgo";
@@ -1762,6 +1786,7 @@
   const TS_RE = /\[?\b(\d{1,2}:\d{2}(?::\d{2})?)\b\]?/g;
   // open a URL from an answer in a new tab (model output is untrusted → web principal)
   function openLink(url) {
+    if (!/^https?:\/\//i.test(String(url || ""))) return; // only normal web addresses, whatever an answer or source contains
     try { openWebLinkIn(url, "tab", { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) }); return; } catch (e) {}
     try { gBrowser.selectedTab = gBrowser.addTab(url, { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) }); } catch (e) {}
   }
@@ -2099,12 +2124,6 @@
     return results;
   }
   const stripTags = (s) => (s || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').trim();
-  function htmlToText(html) {
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    doc.querySelectorAll("script,style,noscript,nav,header,footer,aside,form,svg,iframe").forEach((n) => n.remove());
-    const root = doc.querySelector("main, article, [role=main]") || doc.body;
-    return (root?.textContent || "").replace(/\s+/g, " ").trim();
-  }
   async function webSearch(q, signal) {
     const enc = encodeURIComponent(q);
     const preferred = searchEngine();
@@ -2686,6 +2705,24 @@
   // ----- arithmetic and date maths, done exactly in code -----
   // Small models get sums, percentages and "how many days until" wrong with total confidence, so when the question contains one the
   // result is worked out here and handed over as a fact (it also counts as a source for the answer check).
+  // numbers, + - * / and brackets only, evaluated by hand so that nothing a user types is ever run as code
+  function evalArithmetic(src) {
+    const t = src.match(/\d+(?:\.\d+)?|[()+\-*/]/g) || [];
+    let i = 0;
+    const peek = () => t[i], next = () => t[i++];
+    const expr = () => { let v = term(); while (peek() === "+" || peek() === "-") v = next() === "+" ? v + term() : v - term(); return v; };
+    const term = () => { let v = unary(); while (peek() === "*" || peek() === "/") v = next() === "*" ? v * unary() : v / unary(); return v; };
+    const unary = () => { if (peek() === "-") { next(); return -unary(); } if (peek() === "+") { next(); return unary(); } return atom(); };
+    const atom = () => {
+      const x = next();
+      if (x === "(") { const v = expr(); if (next() !== ")") throw new Error("bracket"); return v; }
+      if (x === undefined || !/^\d/.test(x)) throw new Error("number");
+      return parseFloat(x);
+    };
+    const v = expr();
+    if (i !== t.length) throw new Error("trailing");
+    return v;
+  }
   function calcHints(text) {
     const t = String(text || "");
     const num = (x) => parseFloat(String(x).replace(/,/g, ""));
@@ -2700,7 +2737,7 @@
       if (!/^[\d\s.+\-*/()]+$/.test(expr)) continue;
       if (/\b(?:pages?|pp?|sections?|chapters?|ch|figures?|fig|tables?|steps?|parts?|items?|lines?|vol|no)\.?\s*$/i.test(t.slice(Math.max(0, m.index - 12), m.index))) continue; // "page 3 - 4" is a range, not a sum
       try {
-        const v = Function(`"use strict"; return (${expr})`)();
+        const v = evalArithmetic(expr);
         if (Number.isFinite(v) && !(v < 0 && !/\b(?:calculate|subtract|minus|what is|what's|how much|equals?)\b|=/i.test(t))) out.push(`${m[0].trim()} = ${fmt(v)}`);
       } catch {}
     }
@@ -3104,6 +3141,8 @@
         finish(state, glyph, t) {
           if (s.state !== "active") return s;
           s.state = state;
+          // a page that was still loading when the step ended (paused, failed, or finished early) must not keep spinning
+          chips.querySelectorAll(".dia-chipsrc:not(.dia-ok):not(.dia-bad)").forEach((c) => c.classList.add(state === "done" ? "dia-ok" : "dia-halt"));
           el.classList.remove("dia-active");
           el.classList.add("dia-" + state);
           ico.replaceChildren(icon(glyph));
@@ -3617,7 +3656,6 @@
     const isWebTab = (t) => { try { return !!t.linkedBrowser && !t.hasAttribute?.("zen-empty-tab") && /^https?$/.test(t.linkedBrowser.currentURI?.scheme || ""); } catch { return false; } };
     const wsOf = (t) => { try { return t.getAttribute?.("zen-workspace-id") || ""; } catch { return ""; } };
     const webTabs = () => gBrowser.tabs.filter((t) => t !== src && isWebTab(t)).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
-    const loadedTabs = webTabs;
     const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
     const keyOf = (r) => r.key || r.url;
     const isOn = (key) => !!key && refs.some((r) => keyOf(r) === key);
@@ -4623,6 +4661,8 @@
       stopped = true;
       drainAfter = sendNext;
       ctrl?.abort();
+      panel?.classList.remove("dia-working"); // the sweeping bar and the ring on the button stop at once
+      logEl?.querySelectorAll(".dia-ai").forEach((b) => b._flow?.end("stopped")); // the running step, its pill and its spinners settle at once
       updateSend(); // shows "Pausing…" right away
       if (!generating) { // still reading the page
         gen++;
@@ -4819,7 +4859,7 @@
       const q = h("input", { type: "text", placeholder: "Search chats" });
       const listEl = h("div", { className: "dia-sheet-body" });
       openSheet("Chat history", h("div", { className: "dia-search" }, icon("search"), q), listEl);
-      let chats = await store.chats();
+      let chats = IS_PRIVATE ? [] : await store.chats();
       const row = (c) => h("div", { className: "dia-row-item", onclick: () => { closeSheet(); loadChat(c); } },
         h("div", { className: "dia-row-main" },
           h("div", { className: "dia-row-title", textContent: c.title || "Chat" }),
@@ -4828,7 +4868,7 @@
       const paint = () => {
         const t = q.value.trim().toLowerCase();
         const rows = chats.filter((c) => !t || (c.title || "").toLowerCase().includes(t) || (c.url || "").toLowerCase().includes(t) || c.msgs.some((m) => (m.content || "").toLowerCase().includes(t)));
-        listEl.replaceChildren(...(rows.length ? rows.map(row) : [h("div", { className: "dia-empty-note", textContent: t ? "No chats match." : keepHistory() ? "No saved chats yet." : "Chat history is turned off in the mod's settings." })]));
+        listEl.replaceChildren(...(rows.length ? rows.map(row) : [h("div", { className: "dia-empty-note", textContent: t ? "No chats match." : IS_PRIVATE ? "Chats aren't saved in private windows." : keepHistory() ? "No saved chats yet." : "Chat history is turned off in the mod's settings." })]));
         if (chats.length && !t) listEl.append(h("button", { className: "dia-mini", textContent: "Clear all history", onclick: () => { chats = []; store.clear(); paint(); } }));
       };
       q.addEventListener("input", paint);
@@ -5150,10 +5190,10 @@
       const nav = (...b) => h("div", { className: "dia-onb-nav" }, ...b);
       const mark = () => h("div", { className: "dia-onb-mark" }, icon("chat"));
       const tile = (ico) => h("span", { className: "dia-onb-tile" }, icon(ico));
-      const ptile = (letter, hue) => { const t = h("span", { className: "dia-onb-tile" + (letter.length > 1 ? " dia-two" : ""), textContent: letter }); t.style.setProperty("--h", hue); return t; };
+      const ptile = (key) => { const t = h("span", { className: "dia-onb-tile dia-logo" }, key === "+" ? icon("plus") : logoSvg(key)); if (LOGOS[key]?.c) t.style.color = LOGOS[key].c; return t; };
       const row = (ico, title, text) => h("div", { className: "dia-onb-row" }, tile(ico), h("div", {}, h("b", { textContent: title }), h("span", { textContent: text })));
-      const card = (letter, hue, title, text, fn, badge) => h("button", { className: "dia-onb-card", onclick: fn },
-        ptile(letter, hue),
+      const card = (key, title, text, fn, badge) => h("button", { className: "dia-onb-card", onclick: fn },
+        ptile(key),
         h("span", { className: "dia-onb-card-text" }, h("b", {}, title, ...(badge ? [h("em", { textContent: badge })] : [])), h("span", { textContent: text })),
         icon("chev"));
       const added = () => (store.models().length ? [h("div", { className: "dia-note dia-onb-added", textContent: "Added: " + store.models().map((m) => m.name).join(", ") })] : []);
@@ -5174,13 +5214,13 @@
         const haveOne = HAS_APPLE || store.models().length > 0;
         show(1, hero("Who do you want to chat with?"), sub("Pick one to start. You can add more and switch any time."),
           h("div", { className: "dia-onb-cards" },
-            ...(HAS_APPLE ? [card("A", 275, "Apple Intelligence", "Private and free. Runs on this Mac and nothing leaves it.", () => afmStep(), "On your Mac")] : []),
-            card("G", 215, "Google Gemini", "Fast and capable. Needs a free API key from Google AI Studio.", () => renderGeminiForm(body, null, (entry) => modelAddedStep(entry), again), HAS_APPLE ? "" : "Easiest start"),
-            card("C", 18, "Claude", "Connect with an Anthropic API key and pick from your Claude models.", preset(CLAUDE_PRESET)),
-            card("O", 160, "OpenAI · ChatGPT API", "Use an OpenAI platform API key and list the models it can use.", preset(OPENAI_PRESET)),
-            card("D", 200, "DeepSeek", "A ready-to-go DeepSeek API setup with model discovery.", preset(DEEPSEEK_PRESET)),
-            card("Ol", 38, "Ollama", `Run models locally on ${THIS_DEVICE}. No cloud API key needed.`, preset(OLLAMA_PRESET), "Private"),
-            card("+", 300, "Something else", "LM Studio, OpenRouter, or any OpenAI-compatible server.", preset(undefined))),
+            ...(HAS_APPLE ? [card("apple", "Apple Intelligence", "Private and free. Runs on this Mac and nothing leaves it.", () => afmStep(), "On your Mac")] : []),
+            card("gemini", "Google Gemini", "Fast and capable. Needs a free API key from Google AI Studio.", () => renderGeminiForm(body, null, (entry) => modelAddedStep(entry), again), HAS_APPLE ? "" : "Easiest start"),
+            card("claude", "Claude", "Connect with an Anthropic API key and pick from your Claude models.", preset(CLAUDE_PRESET)),
+            card("openai", "OpenAI · ChatGPT API", "Use an OpenAI platform API key and list the models it can use.", preset(OPENAI_PRESET)),
+            card("deepseek", "DeepSeek", "A ready-to-go DeepSeek API setup with model discovery.", preset(DEEPSEEK_PRESET)),
+            card("ollama", "Ollama", `Run models locally on ${THIS_DEVICE}. No cloud API key needed.`, preset(OLLAMA_PRESET), "Private"),
+            card("+", "Something else", "LM Studio, OpenRouter, or any OpenAI-compatible server.", preset(undefined))),
           ...added(),
           nav(ghost("Back", welcome), haveOne ? btn("Continue", () => prefsStep(), true) : ghost("Skip for now", () => closeSheet())));
       };
@@ -5199,10 +5239,10 @@
           test.disabled = true; setSt("busy", "Checking…");
           const b = builtinModel();
           try { await httpGet(b.base + "/models", b.key ? { authorization: `Bearer ${b.key}`, "x-api-key": b.key } : {}); setSt("ok", "Connected. AFM Server is running."); }
-          catch (e) { if (e instanceof TypeError) setSt("bad", "Couldn't reach AFM Server. Open it, then test again."); else setSt("ok", "AFM Server answered, so it's running."); }
+          catch (e) { if (e instanceof TypeError || /timed out/i.test(String(e.message))) setSt("bad", "Couldn't reach AFM Server. Open it, then test again."); else setSt("ok", "AFM Server answered, so it's running."); }
           test.disabled = false;
         });
-        show(1, ptile("A", 275), hero("Apple Intelligence"),
+        show(1, ptile("apple"), hero("Apple Intelligence"),
           sub("It runs on your Mac through AFM Server, so nothing leaves your computer. Open AFM Server (the lightning bolt in your menu bar), then test the connection."),
           h("div", { className: "dia-onb-center" }, test, st),
           h("div", { className: "dia-note dia-onb-added", textContent: "Needs a Mac with Apple Silicon, macOS 26 and Apple Intelligence turned on. If you changed its address or key, set them under Advanced in the mod's settings." }),

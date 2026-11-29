@@ -26,7 +26,7 @@
   },
   {
     "property": "mod.dia-sidebar.entersends",
-    "label": "Press Enter to send (off: Cmd/Ctrl+Enter sends)",
+    "label": "Press Enter to send (off: Ctrl+Enter sends)",
     "type": "checkbox",
     "defaultValue": true
   },

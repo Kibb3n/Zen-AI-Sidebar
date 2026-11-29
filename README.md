@@ -4,6 +4,10 @@ A Dia-style AI chat sidebar for the Zen browser, installed as a Sine mod. Press 
 
 It works on macOS, Windows and Linux with Gemini, Claude, OpenAI, DeepSeek, Ollama or any OpenAI-compatible model, and on a Mac also with Apple Intelligence (on-device, no API key).
 
+## Requirements
+
+[Zen Browser](https://zen-browser.app) with the [Sine](https://github.com/CosmoCreeper/Sine) mod manager, on macOS, Windows or Linux. An AI to talk to: a free Gemini key is the quickest start, or run a model locally with Ollama, or use Apple Intelligence on a Mac.
+
 ## What it does
 
 - **Chats about the page you're on.** Summaries, questions, explanations, fact-checks. YouTube videos are summarised automatically, with clickable timestamps.
@@ -74,11 +78,18 @@ Click the model name at the top left of the sidebar, then **Add or manage models
 
 Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), Enter-to-send, search provider (DuckDuckGo, Google, Brave or SearXNG), what to attach, colours and text size, saving history, and, on a Mac, the AFM Server address and key under Advanced. Model and effort are in the sidebar's model menu.
 
+## Privacy
+
+- **Your chat goes only to the model you chose.** With Apple Intelligence or Ollama nothing leaves your computer.
+- **The web is only touched when you ask.** With the globe on, your search words go to your chosen search provider (DuckDuckGo by default) and the result pages are fetched by your browser. With the globe off, the sidebar only reads the page you're on and the links on it.
+- **Nothing is sent to the author.** There are no accounts, analytics or telemetry.
+- **Everything is stored on your computer,** as plain-text files in your Firefox profile folder: `dia-sidebar-models.json` (your models and API keys), `dia-sidebar-chats.json` and `dia-sidebar-skills.json`. You can turn chat history off in the settings, and chats are never saved from private windows.
+
 ## If nothing appears
 
 1. It only opens on a real web page. On a new tab the URL bar icon is dimmed on purpose.
 2. No chat icon when you hover the URL bar means the script isn't running. Recheck the Sine steps above.
-3. Open the Browser Console (⌘⇧J) and search for `dia-sidebar`. You should see `loaded`. `Failed to load script` means the script has the wrong filename.
+3. Open the Browser Console (⌘⇧J on a Mac, Ctrl+Shift+J on Windows and Linux) and search for `dia-sidebar`. You should see `loaded`. `Failed to load script` means the script has the wrong filename.
 
 ## Not included
 
@@ -86,4 +97,8 @@ Connected apps (Gmail, Calendar, Slack), voice dictation, HEIC images and memory
 
 ## Files
 
-`dia-sidebar.uc.js` (everything), `theme.json`, `preferences.json`, `chrome.css`. The chat icon is Ionicons' "chatbubble-ellipses" (MIT).
+`dia-sidebar.uc.js` (everything), `theme.json`, `preferences.json`, `chrome.css`. See `CHANGELOG.md` for what's in each version.
+
+## Credits and licence
+
+Released under the MIT licence (see `LICENSE`). The provider logos in the setup guide are from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT) and the chat icon is from Ionicons (MIT); see `THIRD_PARTY_NOTICES.md`. The logos are trademarks of their owners and are shown only to identify each service. This project is not affiliated with or endorsed by Apple, Google, Anthropic, OpenAI, DeepSeek or Ollama.
