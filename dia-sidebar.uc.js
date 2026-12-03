@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.7.2";
+  const VERSION = "1.7.3";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -151,7 +151,7 @@
 
   // ---------- styles (embedded so script and CSS always match) ----------
   const CSS = `
-:is(#dia-dock, #dia-ghost) {
+#dia-dock {
   /* Colours come from Zen's own tokens, so the sidebar follows every space (--zen-primary-color) and Zen's own
      light/dark setting (light-dark). The fallbacks keep it neutral in plain Firefox. */
   --fg: var(--toolbar-color, light-dark(#18181b, #f2f2f4));
@@ -350,8 +350,7 @@
   /* opening and closing: the dock's width animates (the page eases), the chat inside keeps its full width and is clipped */
   &.dia-dock-anim { overflow: hidden; animation: none !important; }
   &.dia-dock-anim > .dia-panels { will-change: transform, opacity; }
-  &.dia-dock-anim *, &#dia-ghost * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  &#dia-ghost { position: fixed; z-index: 2147483000; margin: 0; flex: none; pointer-events: none; contain: strict; }
+  &.dia-dock-anim * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   .dia-ghost { position: absolute; inset: 0; pointer-events: none; }
   /* a starting screen: a few things to ask about this page */
   .dia-empty { margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 2px; }
@@ -784,6 +783,9 @@
 @keyframes dia-pop { from { transform: scale(0.3); } 60% { transform: scale(1.35); } to { transform: scale(1); } }
 @keyframes dia-pill-in { from { opacity: 0; transform: translateY(5px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dia-fade { from { opacity: 0; } to { opacity: 1; } }
+/* just after the sidebar closes: the page area's own background (what Firefox shows until the page has repainted at its new width)
+   is see-through for a moment, so the window's space colour shows there rather than a black flash */
+#tabbrowser-tabbox.dia-revealing, #tabbrowser-tabbox.dia-revealing :is(#tabbrowser-tabpanels, .browserSidebarContainer, .browserContainer, .browserStack, browser) { background-color: transparent !important; background-image: none !important; }
 @keyframes dia-swap { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes dia-pop-card { from { opacity: 0; transform: translateY(4px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dia-sheet-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
@@ -3947,55 +3949,33 @@
       anim.onfinish = () => { if (dockAnim?.token === token) { dockAnim = null; dock.classList.remove("dia-dock-anim"); anim.cancel(); } };
     }));
   }
-  // Closing: the dock is hidden straight away (the page starts growing back into the space), and a still copy of the chat, laid over
-  // that space with the window's own background, slides away on top. Firefox needs a frame or two to paint the page into the space
-  // it gets back; the copy covers that, so the black flash never shows. The copy's text leaves first and its background follows,
-  // so even if the background isn't a perfect match nothing is ever left floating over the page.
-  const alphaOf = (c) => { const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return c && c !== "transparent" ? 1 : 0; const p = m[1].split(/[ ,/]+/).filter(Boolean); return p.length > 3 ? parseFloat(p[3]) : 1; };
-  // what is actually painted behind the dock: Zen draws the space colour on its own background layer, not on the dock's parents,
-  // so look at what's under the dock on screen (and then its parents), and fall back to a solid colour that follows light/dark
-  const hasImage = (cs) => !!cs.backgroundImage && cs.backgroundImage !== "none";
-  function backdropBehind(r) {
-    const tryEl = (el) => {
-      if (!el || dock.contains(el) || el === dock) return null;
-      const cs = getComputedStyle(el);
-      if (hasImage(cs) || alphaOf(cs.backgroundColor) > 0.05) return cs;
-      return null;
-    };
-    try {
-      for (const el of document.elementsFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 200))) { const cs = tryEl(el); if (cs) return cs; }
-    } catch {}
-    for (let el = dock.parentElement; el; el = el.parentElement) { const cs = tryEl(el); if (cs) return cs; }
-    return null;
+  // Closing: the real dock stays in place while its chat slides out (a still copy, since the chat itself is already hidden), so what's
+  // behind it is always the real window, never an imitation of its colour. Then the dock goes, and the page grows back into the
+  // space. Firefox needs a frame or two to paint the page there, and fills that gap with the content area's own background
+  // (black in a dark theme); for a moment that background is made see-through, so the gap shows the window's own space colour,
+  // the same thing the sidebar was showing, instead of a black or grey flash.
+  function revealPageArea() {
+    const box = document.getElementById("tabbrowser-tabbox");
+    if (!box) return;
+    box.classList.add("dia-revealing");
+    clearTimeout(revealPageArea.t);
+    revealPageArea.t = setTimeout(() => box.classList.remove("dia-revealing"), 280);
   }
   function animateDockOut() {
     endDockAnim();
     const dir = dock.dataset.side === "left" ? -1 : 1;
-    const r = dock.getBoundingClientRect();
-    const inner = h("div", { className: "dia-panels" }, ...(lastPanel ? [lastPanel.cloneNode(true)] : []));
-    const ghost = h("div", { id: "dia-ghost" }, inner);
-    ghost.className = [...dock.classList].filter((c) => c !== "dia-dock-anim").join(" ");
-    Object.assign(ghost.dataset, dock.dataset);
-    ghost.style.cssText = dock.style.cssText;
-    Object.assign(ghost.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
-    ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
-    ghost.querySelectorAll(".dia-panel").forEach((n) => { n.hidden = false; });
-    // an opaque background: the colour painted behind the dock, over a solid base, so the copy is never see-through
-    const dark = (() => { try { return window.matchMedia("(prefers-color-scheme: dark)").matches; } catch { return false; } })();
-    const behind = backdropBehind(r);
-    const base = behind && alphaOf(behind.backgroundColor) > 0.95 ? behind.backgroundColor : dark ? "#1b1b1d" : "#f3f3f5";
-    ghost.style.background = "none";
-    ghost.style.backgroundColor = base;
-    if (behind && hasImage(behind)) {
-      Object.assign(ghost.style, { backgroundImage: behind.backgroundImage, backgroundSize: behind.backgroundSize, backgroundPosition: behind.backgroundPosition, backgroundRepeat: behind.backgroundRepeat, backgroundAttachment: "fixed" });
-    }
-    document.documentElement.append(ghost);
-    dock.hidden = true; // the page reflows now, underneath the copy
-    const text = inner.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${dir * 30}px)`, opacity: 0 }], { duration: 170, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
-    const back = ghost.animate([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: 260, easing: "ease-out", fill: "forwards" });
-    dockAnim = { anims: [text, back], ghost };
-    back.onfinish = () => { if (dockAnim?.ghost === ghost) endDockAnim(); };
-    setTimeout(() => { if (ghost.isConnected) { if (dockAnim?.ghost === ghost) endDockAnim(); else ghost.remove(); } }, 700); // never left behind, whatever happens
+    const ghost = lastPanel?.cloneNode(true);
+    if (ghost) { ghost.hidden = false; ghost.classList.add("dia-ghost"); ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id")); panelsEl.append(ghost); }
+    dock.classList.add("dia-dock-anim");
+    const anim = panelsEl.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${dir * 30}px)`, opacity: 0 }], { duration: 190, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+    dockAnim = { anims: [anim], ghost };
+    const done = () => {
+      if (dockAnim?.anims[0] !== anim) return;
+      if (![...sessions.values()].some((s) => s.visible)) { revealPageArea(); dock.hidden = true; }
+      endDockAnim();
+    };
+    anim.onfinish = done;
+    setTimeout(done, 600); // never left half-closed, whatever happens
   }
   // shows/hides the dock and applies the look settings (side, text size, colours, width)
   function updateDock() {

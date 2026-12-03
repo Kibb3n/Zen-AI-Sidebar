@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.3
+
+- **No grey flash when closing.** Zen's space colour comes from the window itself, which web code can't copy, so imitating it gave a grey flash. Now nothing is imitated: the real sidebar stays while its chat slides out, then hides, and for a moment the page area's own background (what Firefox shows until the page has repainted at its new width) is see-through, so the window's real space colour shows there instead of black or grey.
+
 ## 1.7.2
 
 - **Fixed text staying on screen while the sidebar closes.** The copy of the chat that covers the page during closing could come out see-through in Zen (the space colour isn't painted on the sidebar's own parent elements), leaving the text floating over the page. It now takes the colour actually drawn behind the sidebar, always has a solid colour underneath, and lets the text leave before its background fades. A safety timer removes it after 0.7 seconds whatever happens.
