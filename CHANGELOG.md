@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.2
+
+- **Fixed text staying on screen while the sidebar closes.** The copy of the chat that covers the page during closing could come out see-through in Zen (the space colour isn't painted on the sidebar's own parent elements), leaving the text floating over the page. It now takes the colour actually drawn behind the sidebar, always has a solid colour underneath, and lets the text leave before its background fades. A safety timer removes it after 0.7 seconds whatever happens.
+
 ## 1.7.1
 
 - **Fixed the flash just after opening.** The sidebar's old CSS slide-in restarted (from invisible) the moment the newer opening animation finished, so the chat appeared, vanished for a frame and faded in again. That old animation is gone.

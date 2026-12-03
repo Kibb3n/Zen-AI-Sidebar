@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.7.1";
+  const VERSION = "1.7.2";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -3949,36 +3949,53 @@
   }
   // Closing: the dock is hidden straight away (the page starts growing back into the space), and a still copy of the chat, laid over
   // that space with the window's own background, slides away on top. Firefox needs a frame or two to paint the page into the space
-  // it gets back; the copy covers that, so the black flash never shows.
+  // it gets back; the copy covers that, so the black flash never shows. The copy's text leaves first and its background follows,
+  // so even if the background isn't a perfect match nothing is ever left floating over the page.
+  const alphaOf = (c) => { const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return c && c !== "transparent" ? 1 : 0; const p = m[1].split(/[ ,/]+/).filter(Boolean); return p.length > 3 ? parseFloat(p[3]) : 1; };
+  // what is actually painted behind the dock: Zen draws the space colour on its own background layer, not on the dock's parents,
+  // so look at what's under the dock on screen (and then its parents), and fall back to a solid colour that follows light/dark
+  const hasImage = (cs) => !!cs.backgroundImage && cs.backgroundImage !== "none";
+  function backdropBehind(r) {
+    const tryEl = (el) => {
+      if (!el || dock.contains(el) || el === dock) return null;
+      const cs = getComputedStyle(el);
+      if (hasImage(cs) || alphaOf(cs.backgroundColor) > 0.05) return cs;
+      return null;
+    };
+    try {
+      for (const el of document.elementsFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 200))) { const cs = tryEl(el); if (cs) return cs; }
+    } catch {}
+    for (let el = dock.parentElement; el; el = el.parentElement) { const cs = tryEl(el); if (cs) return cs; }
+    return null;
+  }
   function animateDockOut() {
     endDockAnim();
     const dir = dock.dataset.side === "left" ? -1 : 1;
     const r = dock.getBoundingClientRect();
-    const ghost = h("div", { id: "dia-ghost" }, h("div", { className: "dia-panels" }, ...(lastPanel ? [lastPanel.cloneNode(true)] : [])));
+    const inner = h("div", { className: "dia-panels" }, ...(lastPanel ? [lastPanel.cloneNode(true)] : []));
+    const ghost = h("div", { id: "dia-ghost" }, inner);
     ghost.className = [...dock.classList].filter((c) => c !== "dia-dock-anim").join(" ");
     Object.assign(ghost.dataset, dock.dataset);
     ghost.style.cssText = dock.style.cssText;
     Object.assign(ghost.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
     ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
     ghost.querySelectorAll(".dia-panel").forEach((n) => { n.hidden = false; });
-    // the window's background behind the dock (the space colour), so the copy is opaque over the page that is still being painted
-    for (let el = dock.parentElement; el; el = el.parentElement) {
-      const cs = getComputedStyle(el);
-      if (cs.backgroundImage !== "none" || !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor)) {
-        ghost.style.backgroundColor = cs.backgroundColor; ghost.style.backgroundImage = cs.backgroundImage; ghost.style.backgroundAttachment = "fixed";
-        ghost.style.backgroundSize = cs.backgroundSize; ghost.style.backgroundPosition = cs.backgroundPosition;
-        break;
-      }
+    // an opaque background: the colour painted behind the dock, over a solid base, so the copy is never see-through
+    const dark = (() => { try { return window.matchMedia("(prefers-color-scheme: dark)").matches; } catch { return false; } })();
+    const behind = backdropBehind(r);
+    const base = behind && alphaOf(behind.backgroundColor) > 0.95 ? behind.backgroundColor : dark ? "#1b1b1d" : "#f3f3f5";
+    ghost.style.background = "none";
+    ghost.style.backgroundColor = base;
+    if (behind && hasImage(behind)) {
+      Object.assign(ghost.style, { backgroundImage: behind.backgroundImage, backgroundSize: behind.backgroundSize, backgroundPosition: behind.backgroundPosition, backgroundRepeat: behind.backgroundRepeat, backgroundAttachment: "fixed" });
     }
     document.documentElement.append(ghost);
     dock.hidden = true; // the page reflows now, underneath the copy
-    const anim = ghost.animate([
-      { transform: "none", opacity: 1 },
-      { transform: "none", opacity: 1, offset: 0.2 }, // hold for a moment while the page repaints underneath
-      { transform: `translateX(${dir * 30}px)`, opacity: 0 },
-    ], { duration: 240, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
-    dockAnim = { anims: [anim], ghost };
-    anim.onfinish = () => { if (dockAnim?.ghost === ghost) endDockAnim(); };
+    const text = inner.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${dir * 30}px)`, opacity: 0 }], { duration: 170, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+    const back = ghost.animate([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: 260, easing: "ease-out", fill: "forwards" });
+    dockAnim = { anims: [text, back], ghost };
+    back.onfinish = () => { if (dockAnim?.ghost === ghost) endDockAnim(); };
+    setTimeout(() => { if (ghost.isConnected) { if (dockAnim?.ghost === ghost) endDockAnim(); else ghost.remove(); } }, 700); // never left behind, whatever happens
   }
   // shows/hides the dock and applies the look settings (side, text size, colours, width)
   function updateDock() {
