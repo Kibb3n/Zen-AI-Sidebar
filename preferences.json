@@ -55,16 +55,16 @@
     "property": "mod.dia-sidebar.searchengine",
     "label": "Preferred search provider",
     "type": "dropdown",
-    "defaultValue": "duckduckgo",
+    "defaultValue": "google",
     "placeholder": false,
     "options": [
       {
-        "label": "DuckDuckGo",
-        "value": "duckduckgo"
-      },
-      {
         "label": "Google Search",
         "value": "google"
+      },
+      {
+        "label": "DuckDuckGo",
+        "value": "duckduckgo"
       },
       {
         "label": "Brave Search",

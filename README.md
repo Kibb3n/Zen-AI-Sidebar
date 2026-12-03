@@ -48,11 +48,12 @@ Apple Intelligence runs on your Mac through **AFM Server**, a small menu bar app
 - **Quick test:** in Terminal, `curl http://127.0.0.1:11435/debug/health` should answer with `"status": "ok"`.
 - **Changed the port?** Set the same port in the mod: Settings → Advanced (tick *Show advanced options*) → **AFM Server address**, for example `http://127.0.0.1:12000/v1`.
 - **AFM Server asks for an API key?** Paste it into **AFM Server API key** in the same place. If it doesn't, leave that blank.
+- **AFM Server's built-in tools stay off.** AFM Server can run shell commands and edit files on your Mac when a request has no tools of its own. The mod always sends its own (harmless) tool list, so those never run from the sidebar. For extra safety you can point `PI_WORKSPACE_ROOT` at an empty folder.
 - **Leave AFM Server's own System Prompt setting empty or at its default** (⌘, in the app). The mod sends its own instructions with every message, and a second set may compete with them. If answers feel off, check it.
 
 **Getting the best answers**
 
-- Apple's on-device model has a small memory (about 4,096 tokens), so the mod works in several steps instead of one big one. That's what the **Effort** slider (model menu) controls. **Low** is quick. **Medium** is one careful pass. **High** reads long pages in parts, drafts an answer, then fact-checks it. **Max** checks twice. Higher effort is slower but more accurate, and it doesn't make answers longer.
+- Apple's on-device model has a small memory (about 4,096 tokens), so the mod works in several steps instead of one big one. That's what the **Effort** slider (model menu) controls. **Low** is quick. **Medium** is one careful pass. **High** reads long pages in parts, shows its answer straight away and then fact-checks it, correcting it only if something is wrong. **Max** checks twice. Higher effort is slower but more accurate, and it doesn't make answers longer.
 - Press the **globe** for anything about the outside world or recent events. The model's own knowledge is limited, and it never searches the web unless the globe is on.
 - It reads text only. It can't look at images, and a PDF has to have real text in it.
 - Apple's safety rules can refuse some questions. Rephrase and try again.
@@ -76,12 +77,12 @@ Click the model name at the top left of the sidebar, then **Add or manage models
 
 ## Settings
 
-Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), Enter-to-send, search provider (DuckDuckGo, Google, Brave or SearXNG), what to attach, colours and text size, saving history, and, on a Mac, the AFM Server address and key under Advanced. Model and effort are in the sidebar's model menu.
+Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), Enter-to-send, search provider (Google, DuckDuckGo, Brave or SearXNG), what to attach, colours and text size, saving history, and, on a Mac, the AFM Server address and key under Advanced. Model and effort are in the sidebar's model menu.
 
 ## Privacy
 
 - **Your chat goes only to the model you chose.** With Apple Intelligence or Ollama nothing leaves your computer.
-- **The web is only touched when you ask.** With the globe on, your search words go to your chosen search provider (DuckDuckGo by default) and the result pages are fetched by your browser. With the globe off, the sidebar only reads the page you're on and the links on it.
+- **The web is only touched when you ask.** With the globe on, your search words go to your chosen search provider (Google by default, with DuckDuckGo as the fallback) and the result pages are fetched by your browser. With the globe off, the sidebar only reads the page you're on and the links on it.
 - **Nothing is sent to the author.** There are no accounts, analytics or telemetry.
 - **Everything is stored on your computer,** as plain-text files in your Firefox profile folder: `dia-sidebar-models.json` (your models and API keys), `dia-sidebar-chats.json` and `dia-sidebar-skills.json`. You can turn chat history off in the settings, and chats are never saved from private windows.
 

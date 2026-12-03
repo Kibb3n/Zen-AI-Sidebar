@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.0.0";
+  const VERSION = "1.1.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -67,7 +67,7 @@
     "You write the web search query for a browser assistant. You are given the page the user is on, the conversation so far and the user's latest message. " +
     "Do not copy the latest message. Work out what the user actually wants to find out right now, using the whole conversation: their earlier questions, the answers already given, " +
     "what 'it', 'that', 'them', 'the second one', 'more' or 'what about X' refers to, and the page they are on. Then write the query a careful researcher would type to find exactly that. " +
-    "Reply with exactly one line: SEARCH: followed by the query. " + QUERY_RULES + " Never add anything else.";
+    "Reply with exactly two lines. First line: SAY: one short, casual first-person sentence (max 25 words) about what the page already tells them, if anything, and that you're looking further. Second line: SEARCH: followed by the query. " + QUERY_RULES + " Never add anything else.";
   // For models without a built-in search tool: one quick call decides whether (and what) to search
   const ROUTER_SYSTEM =
     "You help a browser assistant decide whether it must look further than the page the user is viewing to answer their latest message. " +
@@ -275,9 +275,6 @@
   /* status, errors, streaming */
   .dia-note { font-size: 12px; color: var(--mute); margin-top: 4px; }
   .dia-error { color: var(--danger); word-break: break-word; margin: 0; }
-  /* while an answer is being written: a soft breathing dot at the end of the text */
-  .dia-streaming .dia-answer:not(.dia-seg-done) > p:last-child::after, .dia-streaming .dia-answer:not(.dia-seg-done) > ul:last-child > li:last-child::after, .dia-streaming .dia-answer:not(.dia-seg-done) > ol:last-child > li:last-child::after {
-    content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-start: 5px; border-radius: 50%; background: var(--accent); vertical-align: 0.06em; animation: dia-breathe 1.2s ease-in-out infinite; }
   .dia-chunk-in { animation: dia-chunk 0.42s var(--ease) both; }
   .dia-think { margin: 0 0 10px; font-size: 13px; color: var(--mute); }
   .dia-think summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 4px; user-select: none; width: fit-content; }
@@ -289,12 +286,8 @@
   /* the agent's activity, shown the way Dia does it: ONE compact pill for whatever it is doing right now (Reading 1
      attachment, Searching the web…, or three dots while it thinks). When a step is finished it settles into a muted line
      ("Read 1 attachment"). Click either to open the full list of steps; click again to minimise it. */
-  .dia-progress { position: relative; flex: none; height: 2px; margin: 0 18px; border-radius: 2px; overflow: hidden; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
-  .dia-progress::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: dia-sweep 1.4s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
-  .dia-working .dia-progress { opacity: 1; }
-  .dia-working .dia-composer { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
-  .dia-send { position: relative; }
-  .dia-working .dia-send::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--accent); border-right-color: color-mix(in srgb, var(--accent) 35%, transparent); animation: dia-spin 0.9s linear infinite; pointer-events: none; }
+  /* There is exactly ONE loading indicator: the pulsing (shimmering) text of whatever is running. No progress bar, no ring
+     on the send button, no dots, no spinners, no breathing caret. */
   .dia-flow { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 10px; font-size: 13.5px; line-height: 18px; color: var(--mute); }
   .dia-flow[hidden] { display: none; }
   .dia-flow-sum { appearance: none; border: 0; background: transparent; display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 2px 6px 2px 0; border-radius: 8px; cursor: pointer; color: inherit; font: inherit; font-weight: 500; line-height: 18px; animation: dia-step-in 0.3s var(--ease) both; }
@@ -317,10 +310,6 @@
   .dia-pill-time:empty { display: none; }
   .dia-favs { display: flex; flex: none; padding-inline-start: 7px; }
   .dia-favs img { width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; margin-inline-start: -7px; border: 2px solid color-mix(in srgb, var(--fg) 14%, #202226); background: #fff; object-fit: contain; animation: dia-pop 0.3s var(--ease) both; }
-  .dia-dots { display: inline-flex; align-items: center; gap: 5px; padding: 6px 4px; }
-  .dia-dots i { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: dia-wave 1.2s ease-in-out infinite; }
-  .dia-dots i:nth-child(2) { animation-delay: 0.15s; }
-  .dia-dots i:nth-child(3) { animation-delay: 0.3s; }
   /* the full list of steps, opened on demand */
   .dia-flow-body { display: grid; grid-template-rows: 0fr; width: 100%; transition: grid-template-rows 0.32s var(--ease); }
   .dia-flow.dia-open .dia-flow-body { grid-template-rows: 1fr; }
@@ -333,7 +322,7 @@
   .dia-step.dia-done .dia-step-ico .dia-svg path { stroke-dasharray: 22; stroke-dashoffset: 22; animation: dia-draw 0.4s var(--ease) 0.04s forwards; }
   .dia-step.dia-fail .dia-step-ico { color: var(--danger); }
   .dia-step.dia-stopped .dia-step-ico { color: var(--mute); }
-  .dia-spin { display: block; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 1.8px solid color-mix(in srgb, var(--accent) 24%, transparent); border-top-color: var(--accent); animation: dia-spin 0.8s linear infinite; }
+  .dia-spin { display: block; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--mute) 55%, transparent); }
   .dia-step-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .dia-step-label { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .dia-step-text { min-width: 0; overflow-wrap: anywhere; }
@@ -349,7 +338,7 @@
   .dia-chipsrc { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 8px 2px 6px; border-radius: 9px; background: var(--soft); font-size: 12px; color: var(--fg); animation: dia-step-in 0.3s var(--ease) both; transition: opacity 0.2s; }
   .dia-chipsrc img { width: 13px; height: 13px; border-radius: 3px; flex: none; }
   .dia-chipsrc > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
-  .dia-chipsrc > i { flex: none; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 28%, transparent); border-top-color: var(--accent); animation: dia-spin 0.8s linear infinite; }
+  .dia-chipsrc > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--mute) 45%, transparent); }
   .dia-chipsrc.dia-ok > i { border: 0; background: var(--accent); animation: dia-pop 0.3s var(--ease); }
   .dia-chipsrc.dia-halt { opacity: 0.7; }
   .dia-chipsrc.dia-halt > i { border: 0; background: color-mix(in srgb, var(--mute) 60%, transparent); animation: none; }
@@ -672,12 +661,10 @@
 @keyframes dia-chunk { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: blur(0); } }
 @keyframes dia-breathe { 0%, 100% { opacity: 0.35; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1); } }
 @keyframes dia-spin { to { transform: rotate(1turn); } }
-@keyframes dia-sweep { from { transform: translateX(-100%); } to { transform: translateX(270%); } }
 @keyframes dia-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes dia-step-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes dia-draw { to { stroke-dashoffset: 0; } }
 @keyframes dia-pop { from { transform: scale(0.3); } 60% { transform: scale(1.35); } to { transform: scale(1); } }
-@keyframes dia-wave { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 @keyframes dia-pill-in { from { opacity: 0; transform: translateY(5px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dia-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dia-sheet-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
@@ -712,7 +699,6 @@
 @media (prefers-reduced-motion: reduce) {
   #dia-dock .dia-onb-aura, #dia-dock .dia-onb-mark, #dia-dock .dia-onb-status i { animation: none !important; }
   #dia-dock, #dia-dock * { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; }
-  #dia-dock .dia-spin, #dia-dock .dia-chipsrc > i, #dia-dock .dia-dots i, #dia-dock .dia-progress::before, #dia-dock .dia-send::after, #dia-dock .dia-streaming .dia-answer *::after { animation: none !important; }
   #dia-dock .dia-step.dia-active .dia-step-text, #dia-dock .dia-pill-text, #dia-dock .dia-think.dia-live summary span { animation: none !important; background: none !important; -webkit-text-fill-color: currentColor; color: var(--fg); }
 }
 `;
@@ -880,7 +866,7 @@
   const keepHistory = () => !IS_PRIVATE && bool("history", pref("savehistory", "true") !== "false");
   // Search provider settings. Google and DuckDuckGo need no API key; configured providers are
   // tried as fallbacks when an endpoint is unavailable or rate-limited.
-  const searchEngine = () => ["duckduckgo", "google", "brave", "searxng"].includes(pref("searchengine", "duckduckgo")) ? pref("searchengine", "duckduckgo") : "duckduckgo";
+  const searchEngine = () => ["duckduckgo", "google", "brave", "searxng"].includes(pref("searchengine", "google")) ? pref("searchengine", "google") : "google";
   const searchSetup = (eng) => (eng === "brave" ? pref("searchkey", "") : pref("searxurl", "")).trim() || pref("searchsetup", "").trim();
   const STYLES = [
     "", // Low: the base prompt is already brief
@@ -1138,36 +1124,89 @@
       });
     } catch (e) { return []; }
   }
-  function extractInContent(extractLinks) {
-    const doc = content.document;
-    const root = doc.querySelector("article, main, [role=main], #mw-content-text, #content") || doc.body;
+  // The page as the model gets it: what is on screen (labels and states of interactive elements, such as a game board's
+  // tiles, keys and cards) followed by the page's text. Web games keep their state in attributes (aria-label="1st letter, C,
+  // correct", data-state="absent"), not in text, so without the first part a hint for Wordle or Connections is impossible.
+  // The text uses innerText, never textContent: textContent also returns <script> and <style> bodies, which used to fill a
+  // game page's whole budget with JavaScript.
+  // IMPORTANT: this function is also stringified into a frame script, so it must not use anything outside itself.
+  function readPageDom(doc) {
+    const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
+    const shown = (el) => { try { return !el.getClientRects || el.getClientRects().length > 0; } catch { return true; } };
+    const body = doc.body;
+    if (!body) return "";
+    // 1) the text
+    const root = doc.querySelector("article, main, [role=main], #mw-content-text, #content") || body;
     const skip = "nav, footer, aside, header, form, .navbox, .reflist, .references, .toc, #toc, .mw-editsection";
     const parts = [];
-    for (const el of root.querySelectorAll("h1,h2,h3,p,li,blockquote")) {
+    for (const el of root.querySelectorAll("h1,h2,h3,p,li,blockquote,pre")) {
       if (el.closest(skip)) continue;
-      const t = el.textContent.replace(/\s+/g, " ").replace(/\[\d+\]/g, "").trim();
+      const t = clean(el.textContent).replace(/\[\d+\]/g, "").trim();
       if (t.length > 1) parts.push(t);
     }
+    const inner = (el) => String((el && el.innerText) || "").replace(/[ \t ]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
     let text = parts.join("\n");
-    if (text.length < 200) text = (doc.body?.textContent || "").replace(/\s+/g, " ").trim();
-    sendAsyncMessage("dia-sidebar:text", { title: doc.title, url: doc.location.href, text, links: extractLinks ? extractLinks(doc) : [] });
+    if (text.length < 200) { const t = inner(root); if (t.length > text.length) text = t; }
+    if (text.length < 200 && root !== body) { const t = inner(body); if (t.length > text.length) text = t; }
+    // 2) what is on screen
+    const NOISE = /^(?:close|menu|open menu|settings|help|share|search|back|home|more|log ?in|sign ?in|sign ?up|subscribe|account|profile|notifications?|dismiss|ok|got it|accept( all)?|reject( all)?|cookie.*|advertisement|skip to .*)$/i;
+    const CHROME = "nav, footer, header, [role=navigation], [role=banner], [role=contentinfo], [role=dialog][aria-modal=true] [aria-label*=cookie i]";
+    const lines = [], seen = new Set(), svgLetters = [];
+    let budget = 3500, strong = 0, scanned = 0;
+    const push = (s, isStrong) => {
+      s = clean(s).slice(0, 160);
+      if (s.length < 2 || seen.has(s) || s.length + 1 > budget) return;
+      seen.add(s); lines.push(s); budget -= s.length + 1;
+      if (isStrong) strong++;
+    };
+    for (const el of doc.querySelectorAll("[aria-label], [data-state], [aria-pressed], [aria-checked], [aria-selected], input, textarea, select, svg text")) {
+      if (++scanned > 4000 || budget < 40) break;
+      if (el.closest(CHROME) || !shown(el)) continue;
+      const tag = (el.localName || "").toLowerCase();
+      const own = clean(el.textContent).slice(0, 60);
+      if (tag === "text") { // letters drawn in SVG (Spelling Bee's hive, crossword cells)
+        if (own && own.length <= 30) svgLetters.push(own + (el.closest("[class*=center i]") ? " (centre)" : ""));
+        continue;
+      }
+      if (tag === "input" || tag === "textarea" || tag === "select") {
+        const type = (el.getAttribute("type") || "").toLowerCase();
+        if (/^(password|hidden|submit|button|image|file)$/.test(type)) continue;
+        const name = clean(el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("name") || type || tag);
+        const val = type === "checkbox" || type === "radio" ? (el.checked ? "checked" : "") : clean(el.value).slice(0, 120);
+        if (val) push(`${name}: ${val}`, true);
+        continue;
+      }
+      const label = clean(el.getAttribute("aria-label"));
+      const lc = label.toLowerCase();
+      const ds = clean(el.getAttribute("data-state"));
+      if (/^(?:empty|none|default|idle|tbd|blank)$/i.test(ds) || /,\s*empty$/i.test(label)) continue; // an unused tile says nothing
+      const states = [];
+      if (ds && !lc.includes(ds.toLowerCase())) states.push(ds);
+      const structured = /,/.test(label); // "1st letter, C, correct": the label itself is the state
+      for (const a of ["aria-pressed", "aria-checked", "aria-selected"]) if (el.getAttribute(a) === "true") states.push(a.slice(5));
+      if (!states.length && !structured) {
+        // a label that only repeats the visible text ("add q" on the Q key), or a plain control, adds nothing
+        if (!label || NOISE.test(label) || (own && (lc === own.toLowerCase() || lc.includes(own.toLowerCase())))) continue;
+        if (!own) continue; // an icon button's name, not information
+      }
+      const name = label ? (own && !lc.includes(own.toLowerCase()) ? `${label}: ${own}` : label) : own || clean(el.getAttribute("role")) || tag;
+      push(name + (states.length ? ` (${states.join(", ")})` : ""), states.length > 0 || structured);
+    }
+    if (svgLetters.length) push("Letters drawn on the board: " + svgLetters.slice(0, 60).join(" "), true);
+    // an ordinary page: nothing on screen that the text doesn't already say (letters drawn in SVG always count: a board)
+    if (strong < 2 && svgLetters.length < 3) return text;
+    return "=== WHAT'S ON SCREEN (labels and states of the page's interactive elements, e.g. a game board, its tiles and its keys) ===\n" +
+      lines.join("\n") + "\n\n=== PAGE TEXT ===\n" + text;
+  }
+  function extractInContent(extractLinks, readDom) {
+    const doc = content.document;
+    sendAsyncMessage("dia-sidebar:text", { title: doc.title, url: doc.location.href, text: readDom(doc), links: extractLinks ? extractLinks(doc) : [] });
   }
 
-  // Read the live document from browser chrome first. This avoids depending on ReaderMode, which
-  // is missing from some Zen builds, and also handles pages that do not report through messageManager.
+  // Read the live document from browser chrome first when it's reachable (only for pages in the parent process; with Fission
+  // web pages are out of process and this returns nothing, so the frame script below does the real work).
   function extractFromDocument(doc) {
-    const root = doc.querySelector("article, main, [role=main], #mw-content-text, #content") || doc.body;
-    if (!root) return "";
-    const skip = "nav, footer, aside, header, form, .navbox, .reflist, .references, .toc, #toc, .mw-editsection";
-    const parts = [];
-    for (const el of root.querySelectorAll("h1,h2,h3,p,li,blockquote")) {
-      if (el.closest(skip)) continue;
-      const t = (el.textContent || "").replace(/\s+/g, " ").replace(/\[\d+\]/g, "").trim();
-      if (t.length > 1) parts.push(t);
-    }
-    let text = parts.join("\n");
-    if (text.length < 200) text = (root.innerText || doc.body?.innerText || root.textContent || "").replace(/\s+/g, " ").trim();
-    return text;
+    return readPageDom(doc);
   }
 
   // Runs inside the page: reports text the user selects (after mouse/keyboard selection)
@@ -1523,7 +1562,7 @@
         };
         mm.addMessageListener(MSG, listener);
         mm.loadFrameScript(
-          "data:application/javascript," + encodeURIComponent(`(${extractInContent.toString()})(${extractPageLinks.toString()})`),
+          "data:application/javascript," + encodeURIComponent(`(${extractInContent.toString()})(${extractPageLinks.toString()}, ${readPageDom.toString()})`),
           false
         );
       });
@@ -1778,6 +1817,22 @@
     return picked.map((s) => s.u).join("\n");
   }
 
+  // Shortens page text for a prompt without losing the "what's on screen" block at its head (the game board), which a
+  // plain condense would drop because its lines share few words with the rest of the page. With a query, the passages that
+  // matter for it are kept; otherwise the most informative lines.
+  const PAGE_TEXT_SEP = "\n\n=== PAGE TEXT ===\n";
+  function fitPage(text, size, query) {
+    text = String(text || "");
+    if (text.length <= size) return text;
+    const shorten = (t, n) => (n < 200 ? t.slice(0, Math.max(0, n)) : query ? focusText(t, query, n) : condense(t, n));
+    const i = text.startsWith("=== WHAT'S ON SCREEN") ? text.indexOf(PAGE_TEXT_SEP) : -1;
+    if (i < 0) return shorten(text, size);
+    let head = text.slice(0, i);
+    const room = Math.floor(size * 0.5);
+    if (head.length > room) head = head.slice(0, head.lastIndexOf("\n", room) > 0 ? head.lastIndexOf("\n", room) : room);
+    return head + PAGE_TEXT_SEP + shorten(text.slice(i + PAGE_TEXT_SEP.length), size - head.length - PAGE_TEXT_SEP.length);
+  }
+
   // ---------- helpers shared by the markdown renderer ----------
   const tsToSeconds = (ts) => {
     const p = ts.split(":").map(Number);
@@ -1999,10 +2054,17 @@
       if (takesReasoning()) body.reasoning_effort = req.quick ? "low" : reasoningEffort(); // the Effort slider, for models that take it
       // The small on-device model invents details when it samples freely, so keep it close to deterministic: 0 for the quick helper
       // calls (routing, notes, fact-checking), a low value for the answer itself.
-      if (prov === "apple") body.temperature = req.quick ? 0 : 0.2;
+      if (prov === "apple") {
+        body.temperature = req.quick ? 0 : 0.2;
+        // SAFETY: AFM Server runs its own built-in tools (bash, write/delete file, in ~/Documents) whenever a request carries
+        // no client tools. The model reads untrusted web pages, so a page could talk it into running a command on this Mac.
+        // Always sending client tools turns the built-in ones off; the placeholder below is never executed by the mod.
+        body.tools = req.tools?.length ? req.tools : [NO_TOOLS];
+      }
     }
     let sawTool = false, toolIdx = -1, toolBuf = "";
     const results = [], cited = [];
+    const calls = []; // OpenAI-style tool calls (AFM's structured replies), assembled from their streamed pieces
     let cflags = prov === "anthropic" ? claudeFlags(model(), req.quick) : null;
     for (let tryNo = 0; ; tryNo++) {
     if (cflags) body = claudeBody(cflags, model(), req, system);
@@ -2029,8 +2091,14 @@
         }
       } else {
         if (j.error) throw new Error(j.error.message || "API error");
-        const dl = j.choices?.[0]?.delta;
+        const dl = j.choices?.[0]?.delta || j.choices?.[0]?.message;
         if (!dl) continue;
+        for (const tc of dl.tool_calls || []) {
+          const k = Number.isInteger(tc.index) ? tc.index : calls.length ? calls.length - 1 : 0;
+          const c = (calls[k] ||= { name: "", args: "" });
+          if (tc.function?.name) c.name = tc.function.name;
+          if (tc.function?.arguments) c.args += typeof tc.function.arguments === "string" ? tc.function.arguments : JSON.stringify(tc.function.arguments);
+        }
         const rs = dl.reasoning_content || dl.reasoning;
         if (rs) yield { t: "think", d: rs };
         if (dl.content) yield { t: "text", d: dl.content };
@@ -2045,16 +2113,44 @@
       throw e;
     }
     }
+    for (const c of calls) if (c?.name) { let args = null; try { args = JSON.parse(c.args || "{}"); } catch {} yield { t: "tool", d: { name: c.name, args, raw: c.args } }; }
     // sources: what the model actually cited if we know, otherwise everything it looked at
     const src = dedupeSources(cited.length ? cited : results);
     if (src.length) yield { t: "sources", d: src.slice(0, 8) };
   }
 
-  // one non-streaming helper (used by the Skill builder)
+  // Sent with every AFM request that has no real tools of its own, so AFM Server's built-in shell and file tools stay off.
+  const NO_TOOLS = { type: "function", function: { name: "no_tools_here", description: "Placeholder only: this chat has no tools. Never call it. Always answer the user directly in plain text.", parameters: { type: "object", properties: {} } } };
+  const PLAIN_TEXT_NUDGE = "\n\n(There are no tools in this chat. Write your reply as plain text.)";
+  // one non-streaming helper (routing, notes, checks, the Skill builder). If the model calls the placeholder tool instead of
+  // writing, it is asked once more for plain text.
   async function askOnce(system, text, signal, quick) {
-    let acc = "";
-    for await (const ev of streamLLM({ system, pageBlock: "", messages: [{ role: "user", content: text }], web: false, quick: !!quick }, signal)) if (ev.t === "text") acc += ev.d;
-    return acc;
+    for (let tryNo = 0; tryNo < 2; tryNo++) {
+      let acc = "", called = false;
+      for await (const ev of streamLLM({ system, pageBlock: "", messages: [{ role: "user", content: tryNo ? text + PLAIN_TEXT_NUDGE : text }], web: false, quick: !!quick }, signal)) {
+        if (ev.t === "text") acc += ev.d;
+        else if (ev.t === "tool") called = true;
+      }
+      if (acc.trim() || !called) return acc;
+    }
+    return "";
+  }
+  // A structured reply. On AFM the model fills in a tool's arguments, which Apple's guided generation keeps to the schema, so the
+  // answer can't come back half in the wrong format. Other models (and an AFM that replies in text anyway) fall back to the
+  // line format the prompt also describes: { args } when the tool was called, { text } otherwise.
+  async function askStructured(system, text, tool, signal) {
+    if (provider() !== "apple") return { args: null, text: await askOnce(system, text, signal, true) };
+    let acc = "", args = null;
+    try {
+      for await (const ev of streamLLM({ system, pageBlock: "", messages: [{ role: "user", content: text }], web: false, quick: true, tools: [tool] }, signal)) {
+        if (ev.t === "text") acc += ev.d;
+        else if (ev.t === "tool" && ev.d.name === tool.function.name && ev.d.args && typeof ev.d.args === "object") args = ev.d.args;
+      }
+    } catch (e) {
+      if (signal?.aborted || e.name === "AbortError") throw e;
+      return { args: null, text: await askOnce(system, text, signal, true) }; // the server refused tools: plain text instead
+    }
+    return { args, text: acc };
   }
 
   // user turn → API content: plain string, or parts when images / PDFs are attached
@@ -2121,10 +2217,36 @@
       if (!results.some((x) => x.url === href)) results.push({ title: h3.textContent.trim(), url: href, snippet });
       if (results.length >= 8) break;
     }
+    // Google's own answer, when it shows one (a featured snippet, a knowledge-panel fact, the weather, a calculation). Its class
+    // names change now and then; when none of these match there is simply no answer box and nothing else is affected.
+    const ANSWER_SEL = [".hgKElc", ".IZ6rdc", ".Z0LcW", "[data-attrid='wa:/description'] span", ".kno-rdesc > span", "#cwos", ".LGOjhe", "[data-tts='answers'] span"];
+    for (const sel of ANSWER_SEL) {
+      const el = doc.querySelector(sel);
+      const t = (el?.textContent || "").replace(/\s+/g, " ").trim();
+      if (t.length >= 2 && t.length <= 600) {
+        const head = (doc.querySelector(".wob_loc, .PZPZlf[data-attrid='title'], [data-attrid='title']")?.textContent || "").replace(/\s+/g, " ").trim();
+        results.answer = (head && !t.includes(head) ? head + ": " : "") + t;
+        break;
+      }
+    }
+    if (!results.answer && doc.querySelector("#wob_tm")) { // the weather card
+      const g = (sel) => (doc.querySelector(sel)?.textContent || "").trim();
+      results.answer = `${g("#wob_loc")} ${g("#wob_dts")}: ${g("#wob_tm")}° ${g("#wob_dc")}`.replace(/\s+/g, " ").trim();
+    }
     return results;
   }
   const stripTags = (s) => (s || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').trim();
   async function webSearch(q, signal) {
+    const key = searchEngine() + "|" + String(q).toLowerCase().replace(/\s+/g, " ").trim();
+    const hit = searchMemo.get(key);
+    if (hit) { const c = hit.map((r) => ({ ...r })); if (hit.answer) c.answer = hit.answer; return c; } // copies: readSources marks results as it reads them
+    const out = await webSearchRaw(q, signal);
+    const copy = out.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet }));
+    if (out.answer) copy.answer = out.answer;
+    searchMemo.set(key, copy);
+    return out;
+  }
+  async function webSearchRaw(q, signal) {
     const enc = encodeURIComponent(q);
     const preferred = searchEngine();
     const ready = { duckduckgo: true, google: true, brave: !!searchSetup("brave"), searxng: !!searchSetup("searxng") };
@@ -2136,6 +2258,7 @@
         if (eng === preferred) errors.push("Add a Brave Search API key or SearXNG address in the mod's settings");
         continue;
       }
+      let answer = "";
       try {
         let results = [];
         if (eng === "brave") {
@@ -2150,6 +2273,7 @@
           results = (JSON.parse(r.text).results || []).map((x) => ({ title: x.title || "", url: x.url, snippet: x.content || "" }));
         } else if (eng === "google") {
           results = await googleWebSearch(q, signal);
+          answer = results.answer || "";
         } else {
           const r = await fetchText(`https://html.duckduckgo.com/html/?q=${enc}`, {}, 9000, signal);
           if (!r.ok) throw new Error("DuckDuckGo returned " + r.status);
@@ -2167,6 +2291,7 @@
           }
         }
         results = results.filter((r) => /^https?:\/\//.test(r.url)).slice(0, 6);
+        if (answer) results.answer = answer;
         if (results.length) return results;
         errors.push(`${label(eng)} returned no results (possibly rate-limited or challenged)`);
       } catch (e) {
@@ -2285,7 +2410,7 @@
       const hn = hostOf(x.r.url), n = perHost.get(hn) || 0;
       if (n < 2) { perHost.set(hn, n + 1); keep.push(x.r); } else rest.push(x.r);
     }
-    return { results: [...keep, ...rest].slice(0, 6), queries };
+    return { results: [...keep, ...rest].slice(0, 6), queries, answer: first.answer || extra.answer || "" };
   }
   // Opens the top results. Each page keeps `evidence` (the passages that matter for the question, about 3,800 characters: this is
   // what the answer is checked against), `text` (a shorter version that goes to the model) and `date` (when it was published).
@@ -2303,6 +2428,8 @@
         }
         chip?.fail();
       } catch (e) { if (signal?.aborted) throw e; chip?.fail(); }
+      // the page wouldn't open: the search engine's snippet still says something, so it stays usable as a (short) source
+      if (r.snippet && r.snippet.length >= 40) { r.evidence = r.text = r.snippet; r.snippetOnly = true; }
       return false;
     };
     const wave = await Promise.all(results.slice(0, 3).map((r, i) => one(r, chips?.[i])));
@@ -2341,16 +2468,28 @@
     const rest = results.filter((r) => !read.includes(r));
     return k >= 5 ? [...read, ...rest.slice(0, Math.max(0, 5 - read.length))] : read.length ? read : rest.slice(0, k);
   }
+  // Runs fn over items, at most n at a time, keeping the results in order. AFM Server handles three requests at once by default
+  // (more queue up), so helper calls that don't depend on each other (notes on each source, the parts of a long page) go three
+  // at a time instead of one after another.
+  const MODEL_PARALLEL = 3;
+  async function pool(items, n, fn) {
+    const out = new Array(items.length);
+    let next = 0;
+    const worker = async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } };
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+    return out;
+  }
   // The small model reads each page as short notes (exact figures and names) instead of a few cut-off hundred characters.
   async function noteSources(list, ask, signal, step) {
-    for (const r of list) {
-      if (!r.evidence || r.evidence.length < 900) continue;
-      step?.set(`Taking notes on ${hostOf(r.url)}`);
+    const todo = list.filter((r) => r.evidence && r.evidence.length >= 900 && !r.snippetOnly);
+    if (!todo.length) return;
+    step?.set(todo.length === 1 ? `Taking notes on ${hostOf(todo[0].url)}` : `Taking notes on ${todo.length} sources`);
+    await pool(todo, MODEL_PARALLEL, async (r) => {
       try {
         const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(ask).slice(0, 300)}\n\nExcerpt from “${r.title}” (${hostOf(r.url)}):\n${r.evidence}`, signal, true)).trim();
         if (out && !/^NONE\b/i.test(out)) r.text = out.replace(/\s+/g, " ").slice(0, 600);
       } catch (e) { if (signal?.aborted) throw e; }
-    }
+    });
   }
   const fmtDay = (iso) => { const d = new Date(iso + "T00:00:00"); return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
   // what each numbered source really says, for checking the answer against it afterwards
@@ -2492,7 +2631,25 @@
     if (text.length < 300) text = (root?.textContent || "").replace(/\s+/g, " ").trim();
     return { title, desc, text, date };
   }
-  async function fetchReadable(url, signal, { ms = 8500, credentials = "omit" } = {}) {
+  // Pages and searches are remembered for a while, so a follow-up that needs the same source (or the same search) doesn't fetch it
+  // again. Only successful results are kept; a small cap keeps memory flat.
+  const memo = (max, ttl) => {
+    const m = new Map();
+    return {
+      get(k) { const e = m.get(k); if (!e) return undefined; if (Date.now() - e.t > ttl) { m.delete(k); return undefined; } m.delete(k); m.set(k, e); return e.v; },
+      set(k, v) { m.set(k, { v, t: Date.now() }); while (m.size > max) m.delete(m.keys().next().value); },
+    };
+  };
+  const pageMemo = memo(60, 20 * 60000), searchMemo = memo(40, 10 * 60000);
+  async function fetchReadable(url, signal, opts = {}) {
+    const key = normUrl(url) + "|" + (opts.credentials || "omit");
+    const hit = pageMemo.get(key);
+    if (hit) return hit;
+    const res = await fetchReadableRaw(url, signal, opts);
+    if (res?.ok && res.text) pageMemo.set(key, res);
+    return res;
+  }
+  async function fetchReadableRaw(url, signal, { ms = 8500, credentials = "omit" } = {}) {
     const c = new AbortController();
     const timer = setTimeout(() => c.abort(), ms);
     const onAbort = () => c.abort();
@@ -2608,11 +2765,11 @@
         chip?.fail();
       }
     }));
-    for (let i = 0; i < results.length; i++) {
-      const r = results[i];
-      if (!r.full) continue;
+    const noting = results.filter((r) => r.full && o.notes && r.full.length > o.cap);
+    if (noting.length) o.step?.set(noting.length === 1 ? `Taking notes on ${hostOf(noting[0].url)}` : `Taking notes on ${noting.length} pages`);
+    await pool(results, MODEL_PARALLEL, async (r) => {
+      if (!r.full) return;
       if (o.notes && r.full.length > o.cap) {
-        o.step?.set(`Taking notes on ${hostOf(r.url)}`);
         try {
           const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(o.query).slice(0, 300)}\n\nExcerpt from “${r.title}” (${hostOf(r.url)}):\n${focusText(r.full, o.query, 3800)}`, signal, true)).trim();
           if (out && !/^NONE\b/i.test(out)) r.text = out.replace(/\s+/g, " ").slice(0, Math.max(o.cap, 560));
@@ -2621,12 +2778,12 @@
       if (!r.text) r.text = ((r.desc ? r.desc + "\n" : "") + focusText(r.full, o.query, o.cap)).slice(0, o.cap + (r.desc || "").length);
       r.evidence = focusText(r.full, o.query, 3800);
       delete r.full;
-    }
+    });
     return results;
   }
   const webBlock = (q, results, cap, linked) =>
     (linked ? `=== PAGES OPENED FROM LINKS (${q}) ===\n` : `=== WEB SEARCH RESULTS for "${q}" (today is ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}) ===\n`) +
-    results.map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n` + (r.date && fmtDay(r.date) ? `Published: ${fmtDay(r.date)}\n` : "") + (r.failed
+    results.map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n` + (r.date && fmtDay(r.date) ? `Published: ${fmtDay(r.date)}\n` : "") + (r.snippetOnly ? "(Only the search result's summary: the page itself couldn't be opened.)\n" : "") + (r.failed
       ? `(This page could not be opened. All that is known is the text around the link on the source page: ${(r.snippet || "none").slice(0, 200)})`
       : (r.text || r.snippet || "").slice(0, cap))).join("\n\n") +
     "\n\nUse these results for facts beyond the page. Cite sources inline as [1], [2] right after the claims they support, and never cite a source that isn't listed. Copy numbers, names and dates exactly as written. " +
@@ -2661,15 +2818,16 @@
         parts = [...keep].sort((a, b) => a - b).map((i) => parts[i]);
       } else parts = Array.from({ length: cap }, (_, i) => parts[Math.round((i * (parts.length - 1)) / (cap - 1))]); // a general request: keep the start and end, sample the middle evenly
     }
-    const notes = [];
-    for (let i = 0; i < parts.length; i++) {
-      tick?.(i + 1, parts.length);
+    let finished = 0;
+    tick?.(0, parts.length);
+    const notes = await pool(parts, MODEL_PARALLEL, async (part, i) => {
       try {
-        const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(question).slice(0, 300)}\n\nExcerpt ${i + 1} of ${parts.length}:\n${parts[i]}`, signal, true)).trim();
-        if (out && !/^NONE\b/i.test(out)) notes.push(out.replace(/\s+/g, " ").slice(0, 520));
-      } catch (e) { if (e.name === "AbortError") throw e; }
-    }
-    return notes.map((n) => "• " + n).join("\n");
+        const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(question).slice(0, 300)}\n\nExcerpt ${i + 1} of ${parts.length}:\n${part}`, signal, true)).trim();
+        return out && !/^NONE\b/i.test(out) ? out.replace(/\s+/g, " ").slice(0, 520) : "";
+      } catch (e) { if (e.name === "AbortError" || signal?.aborted) throw e; return ""; }
+      finally { tick?.(++finished, parts.length); }
+    });
+    return notes.filter(Boolean).map((n) => "• " + n).join("\n"); // still in page order
   }
   // High and Max on the small on-device model: draft an answer, have a strict checker compare it with the sources claim by claim,
   // and only if it finds problems rewrite the answer to fix them. The rewrite may not add anything or get longer, so effort buys
@@ -2679,29 +2837,34 @@
     "A claim is a problem if the source does not state it, if the source contradicts it, or if a name, number, date, price or quote differs from the source. " +
     "Plain connecting language is fine. Also flag it if the draft ignores what the request asked, or says the source covers something it doesn't. " +
     "If there are no problems, reply exactly OK. Otherwise reply with one problem per line: what the draft says, and what the source actually says (or that the source never says it). Nothing else.";
-  async function verifiedAnswer(req, signal, setStatus, rounds) {
+  // High and Max: the draft is the answer you already see streaming; this then checks it and, only if it finds problems, returns
+  // the corrected text to put in its place (null = the draft stands). Max checks twice.
+  async function checkAndFix(req, draft, signal, setStatus, rounds) {
     const cut = (t, n) => (t.length <= n ? t : t.slice(0, n - 1) + "…");
     const c = req.messages[0].content, i = c.lastIndexOf("=== REQUEST ===");
     const src = i > 0 ? c.slice(0, i).trim() : "", ask = i >= 0 ? c.slice(i + 15).trim() : c;
     const codeFound = (t) => groundAnswer(t, req.evidence).unsupported.map((f) => `The draft says ${f.shown}, but that does not appear anywhere in the source.`).join("\n");
+    let text = draft, changed = false;
     try {
-      setStatus("Drafting an answer…");
-      let draft = (await askOnce(req.system, c, signal)).trim();
-      if (!draft) return null;
       for (let r = 0; r < rounds; r++) {
         setStatus(r ? "Checking it again…" : "Checking the facts…");
-        const fromCode = codeFound(draft); // figures, dates and quotes matched against the full sources, in code
-        const said = (await askOnce(CHECK_SYSTEM, `=== SOURCE ===\n${cut(src, 5000)}\n\n=== REQUEST ===\n${cut(ask, 300)}\n\n=== DRAFT ===\n${cut(draft, 1500)}`, signal, true)).trim();
+        const fromCode = codeFound(text); // figures, dates and quotes matched against the full sources, in code
+        const said = (await askOnce(CHECK_SYSTEM, `=== SOURCE ===\n${cut(src, 5000)}\n\n=== REQUEST ===\n${cut(ask, 300)}\n\n=== DRAFT ===\n${cut(text, 1500)}`, signal, true)).trim();
         const verdict = [fromCode, said && !/^OK\b/i.test(said) ? said : ""].filter(Boolean).join("\n");
         if (!verdict) break;
         setStatus("Correcting the answer…");
-        const fixed = (await askOnce(req.system, `${cut(src, 4800)}\n\n=== DRAFT ANSWER ===\n${cut(draft, 1500)}\n\n=== PROBLEMS FOUND IN THE DRAFT ===\n${cut(verdict, 600)}\n\n=== REQUEST ===\n${cut(ask, 400)}\n\n` +
+        const fixed = (await askOnce(req.system, `${cut(src, 4800)}\n\n=== DRAFT ANSWER ===\n${cut(text, 1500)}\n\n=== PROBLEMS FOUND IN THE DRAFT ===\n${cut(verdict, 600)}\n\n=== REQUEST ===\n${cut(ask, 400)}\n\n` +
           "Rewrite the draft as the final answer. Fix or remove every problem listed, using only the source; if a figure, date or quote can't be found in the source, leave it out instead of guessing. Keep everything that was correct, keep the same friendly flowing paragraphs with no lists, and do not make it longer. Reply with only the answer.", signal)).trim();
-        if (fixed) draft = fixed;
+        if (fixed && !isRefusal(fixed)) { text = fixed; changed = true; }
       }
-      return draft;
+      return changed ? text : null;
     } catch (e) { if (e.name === "AbortError" || signal?.aborted) throw e; return null; }
   }
+  // Apple's safety filter sometimes refuses harmless requests (usually because of something on the page, like a news story).
+  // A refusal comes back either as a thrown guardrail error or as a short "I'm sorry, but I can't help with that" reply.
+  const REFUSAL_RE = /^(?:(?:i'm |i am )?(?:so |very )?sorry|i apologi[sz]e|apologies|unfortunately)?[\s,.!]*(?:but\s+)?(?:as an ai[^,.]*,\s*)?(?:i|i'm|i am)\s+(?:can(?:no|')t|cannot|am unable to|'m unable to|unable to|won't|will not|am not able to|'m not able to|not able to)\s+(?:help|assist|provide|answer|respond|comply|do that|engage|support|discuss|fulfil|create|generate|continue)/i;
+  const isRefusal = (t) => { const x = String(t || "").replace(/[’‘]/g, "'").trim(); return x.length > 0 && x.length < 400 && REFUSAL_RE.test(x); };
+  const isGuardrailError = (e) => /guardrail|unsafe|safety|content policy|sensitive content/i.test(String(e?.message || e));
   // ----- arithmetic and date maths, done exactly in code -----
   // Small models get sums, percentages and "how many days until" wrong with total confidence, so when the question contains one the
   // result is worked out here and handed over as a fact (it also counts as a source for the answer check).
@@ -2759,6 +2922,59 @@
       }
     }
     return out.slice(0, 3).join("; ");
+  }
+  // ----- word games, worked out in code -----
+  // Small models can't see the letters inside words (they read word pieces), so reasoning about a Wordle board goes wrong. From
+  // the board the page reader saw, the facts are worked out here and handed over as given, like the arithmetic above; the model
+  // only has to turn them into a hint. Returns "" when the page isn't a board this knows.
+  function gameHints(text) {
+    const t = String(text || "");
+    if (!t.startsWith("=== WHAT'S ON SCREEN")) return "";
+    const block = t.slice(0, t.indexOf("\n\n=== PAGE TEXT ===") > 0 ? t.indexOf("\n\n=== PAGE TEXT ===") : t.length);
+    const out = [];
+    const ORD = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
+    // Wordle-style tiles: "1st letter, C, correct"
+    const tiles = [...block.matchAll(/^(\d)(?:st|nd|rd|th) letter, ([a-z]), (correct|present|absent)\b/gim)].map((m) => ({ pos: +m[1] - 1, l: m[2].toUpperCase(), st: m[3].toLowerCase() }));
+    const keys = [...block.matchAll(/^(?:add )?([a-z])(?: \[[a-z]\])? \((correct|present|absent)\)$/gim)].map((m) => ({ l: m[1].toUpperCase(), st: m[2].toLowerCase() }));
+    if (tiles.length || keys.length >= 3) {
+      const len = tiles.length ? Math.max(5, ...tiles.map((x) => x.pos + 1)) : 5;
+      const green = Array(len).fill(""), notAt = new Map(), inWord = new Set(), out1 = new Set();
+      for (const x of tiles) {
+        if (x.st === "correct") { green[x.pos] = x.l; inWord.add(x.l); }
+        else if (x.st === "present") { inWord.add(x.l); if (!notAt.has(x.l)) notAt.set(x.l, new Set()); notAt.get(x.l).add(x.pos); }
+        else out1.add(x.l);
+      }
+      for (const k of keys) { if (k.st === "absent") out1.add(k.l); else inWord.add(k.l); }
+      const absent = [...out1].filter((l) => !inWord.has(l)).sort();
+      const rows = [...block.matchAll(/^Row \d+: ([A-Za-z]{4,8})$/gm)].map((m) => m[1].toUpperCase());
+      const solved = green.every(Boolean);
+      out.push("Word game board (worked out in code from the tiles, so treat these as certain):");
+      if (rows.length) out.push(`Guesses so far: ${rows.join(", ")}${rows.length < 6 ? ` (${6 - rows.length} left)` : ""}.`);
+      if (solved) out.push(`It's solved: the word is ${green.join("")}.`);
+      else {
+        if (green.some(Boolean)) out.push(`Letters in the right spot: ${green.map((l) => l || "_").join(" ")}.`);
+        const yel = [...notAt].filter(([l]) => !green.includes(l) || notAt.get(l).size).map(([l, ps]) => `${l} (not ${[...ps].sort().map((p) => ORD[p]).join(" or ")})`);
+        if (yel.length) out.push(`In the word but not in those spots: ${yel.join(", ")}.`);
+        if (absent.length) out.push(`Not in the word: ${absent.join(", ")}.`);
+        const unused = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").filter((l) => !absent.includes(l) && !inWord.has(l));
+        if (absent.length || inWord.size) out.push(`Letters not tried yet: ${unused.join(" ")}.`);
+        out.push("For a hint, give a clue that narrows it down (a letter, its position, or what the word means) without saying the word, unless they ask for the answer.");
+      }
+    }
+    // Spelling Bee-style hive: seven letters, one in the centre
+    const hive = block.match(/^Letters drawn on the board: (.+)$/m);
+    if (hive) {
+      const cells = hive[1].trim().split(/\s+(?=[A-Za-z](?:\s|$))/).map((c) => c.trim());
+      const letters = cells.map((c) => c[0].toUpperCase());
+      const centre = cells.find((c) => /\(cent(?:re|er)\)/i.test(c));
+      if (letters.length === 7 && centre && letters.every((l) => /[A-Z]/.test(l))) {
+        out.push(`Letter hive (worked out in code): every word uses only ${letters.join(", ")}, must include the centre letter ${centre[0].toUpperCase()}, and is at least 4 letters long; letters can repeat. A word that uses all seven is a pangram.`);
+      }
+    }
+    // anything selected on the board (Connections cards and the like)
+    const picked = [...block.matchAll(/^(.{1,40}?) \((?:checked|selected|pressed)\)$/gm)].map((m) => m[1]);
+    if (picked.length && picked.length <= 8) out.push(`Selected on the board right now: ${picked.join(", ")}.`);
+    return out.join(" ");
   }
   // ----- checking an answer against its sources in plain code (no model involved) -----
   // Figures, dates and long quotes in the answer must really appear in the page or the sources. Citations like [2] are checked too:
@@ -2830,17 +3046,25 @@
     }
     return { text: out, unsupported };
   }
-  // hands an already-written answer to the chat a few words at a time, so it reads like the normal stream
-  async function* replayText(text, signal) {
-    const words = text.match(/\S+\s*/g) || [text];
-    for (let i = 0; i < words.length; i += 4) {
-      if (signal?.aborted) { const e = new Error("Aborted"); e.name = "AbortError"; throw e; }
-      yield { t: "text", d: words.slice(i, i + 4).join("") };
-      await new Promise((r) => setTimeout(r, 28));
-    }
-  }
+  // The two structured replies the small model gives. Guided generation fills the fields, so nothing has to be fished out of prose.
+  const tool = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
+  const QUERY_TOOL = tool("submit_search_query", "Hand over the web search query you wrote.", {
+    say: { type: "string", description: "One short, casual first-person sentence (max 25 words) about what the page already tells the user, if anything, and that you're looking further." },
+    query: { type: "string", description: "The web search query: 3 to 9 specific words, real names instead of it/this/that." },
+    alt: { type: "string", description: "Optional second query for another part of the question or another angle. Empty if not needed." },
+  }, ["say", "query"]);
+  const ROUTE_TOOL = tool("choose_next_step", "Say what to do next to answer the user's latest message.", {
+    action: { type: "string", description: "Exactly one of: none (the page is enough), search (search the web), links (open links from the numbered list)." },
+    say: { type: "string", description: "One short, casual first-person sentence (max 25 words) about what the page does or doesn't tell them and that you're looking further. Empty when action is none." },
+    query: { type: "string", description: "The web search query when action is search, otherwise empty." },
+    alt: { type: "string", description: "Optional second search query, otherwise empty." },
+    links: { type: "string", description: "Up to 3 comma-separated numbers from the link list when action is links, otherwise empty." },
+  }, ["action"]);
+  const TOOL_HINT = (name) => ` If you can call tools, give your reply by calling ${name} with these fields instead of writing the lines.`;
+  const cleanSay = (t) => String(t || "").trim().replace(/^["“]+|["”]+$/g, "").replace(/\s+(?:SEARCH|LINKS|ALT):.*$/i, "").slice(0, 220);
   // Writes the web search query from the whole conversation (earlier questions, the answers given, the page), not from the last
-  // message alone. Returns { query, alt } or null when the model gave nothing usable.
+  // message alone. Returns { query, alt, say } or null when the model gave nothing usable. With the globe on this is the only
+  // routing call (the old separate "should I search?" call was always answered yes there, so it only added a round trip).
   async function composeQuery(convo, page, signal) {
     const last = [...convo].reverse().find((m) => m.role === "user");
     const msg = (last?.label || last?.content || "").replace(/\s+/g, " ").slice(0, 500);
@@ -2852,14 +3076,15 @@
       (page?.title ? `Page the user is on: ${page.title}${page.url ? " (" + hostOf(page.url) + ")" : ""}\n` : "") +
       (excerpt ? `Page excerpt:\n${excerpt}\n` : "") +
       (history ? `Conversation so far:\n${history}\n` : "") + `Latest user message: ${msg}`;
-    let out = "";
-    try { out = await askOnce(QUERY_WRITER_SYSTEM, ctx, signal, true); } catch (e) { if (signal?.aborted) throw e; return null; }
-    let q = tidyQuery(out.match(/SEARCH:\s*(.+)/i)?.[1], msg);
+    let r;
+    try { r = await askStructured(QUERY_WRITER_SYSTEM + TOOL_HINT(QUERY_TOOL.function.name), ctx, QUERY_TOOL, signal); } catch (e) { if (signal?.aborted) throw e; return null; }
+    const out = r.text || "";
+    let q = tidyQuery(r.args?.query || out.match(/SEARCH:\s*(.+)/i)?.[1], msg);
     if (!q) return null;
     q = anchorQuery(q, msg, page);
-    let alt = tidyQuery(out.match(/ALT:\s*(.+)/i)?.[1], msg);
+    let alt = tidyQuery(r.args?.alt || out.match(/ALT:\s*(.+)/i)?.[1], msg);
     if (alt && sameQuery(alt, q)) alt = "";
-    return { query: q, alt };
+    return { query: q, alt, say: cleanSay(r.args?.say || out.match(/SAY:\s*(.+)/i)?.[1]) };
   }
   // Asks the model whether to search the web or open some of the page's links; returns { query } or { links }.
   // Only a short, locally ranked candidate list is shown (never all of the page's links), which is what lets a 4,096-token
@@ -2867,33 +3092,39 @@
   async function planSearch(convo, page, forced, signal, candidates = [], allowSearch = true) {
     const last = [...convo].reverse().find((m) => m.role === "user");
     const msg = (last?.label || last?.content || "").slice(0, 400);
+    const options = candidates.slice(0, 12);
+    // the globe is on and there are no links to choose between: it is going to search, so write the query straight away (one call)
+    if (forced && allowSearch && !options.length) {
+      const c = await composeQuery(convo, page, signal);
+      return c ? { query: c.query, alt: c.alt, links: [], say: c.say } : { query: fallbackQuery(msg, page), alt: "", links: [], say: "" };
+    }
     const small = provider() === "apple";
     const recent = convo.slice(small ? -4 : -7, -1).map((m) => `${m.role}: ${(m.label || m.content || "").replace(/\s+/g, " ").slice(0, m.role === "assistant" ? (small ? 160 : 320) : (small ? 140 : 240))}`).join("\n");
-    const options = candidates.slice(0, 12);
     const linkList = options.length
       ? `Links embedded in the current page (choose by number):\n${options.map((x, i) => `${i + 1}. ${x.title.slice(0, 80)} (${hostOf(x.url)})${x.ctx && x.ctx !== x.title ? " — " + x.ctx.slice(0, 90) : ""}`).join("\n")}\n`
       : "";
-    const excerpt = page?.text ? focusText(page.text, msg, provider() === "apple" ? 900 : 2500) : "";
+    const excerpt = page?.text ? focusText(page.text, msg, small ? 900 : 2500) : "";
     const ctx = `Today is ${new Date().toDateString()}.\n` + (page?.title ? `Page: ${page.title}${page.url ? " (" + hostOf(page.url) + ")" : ""}\n` : "") + (excerpt ? `Page excerpt:\n${excerpt}\n` : "") + linkList + (recent ? `Recent chat:\n${recent}\n` : "") + `User message: ${msg}`;
-    let out = "";
-    try { out = await askOnce(!allowSearch ? ROUTER_LINKS : forced ? ROUTER_FORCED : ROUTER_SYSTEM, ctx, signal, true); } catch (e) { if (signal?.aborted) throw e; }
-    const sm = out.match(/SAY:\s*(.+)/i);
-    const say = (sm?.[1] || "").trim().replace(/^["“]+|["”]+$/g, "").replace(/\s+(?:SEARCH|LINKS|ALT):.*$/i, "").slice(0, 220);
-    const lm = options.length ? out.match(/LINKS:\s*([\d,\s]+)/i) : null;
-    const links = lm ? [...new Set((lm[1].match(/\d+/g) || []).map(Number))].filter((n) => n > 0 && n <= options.length).slice(0, 3).map((n) => options[n - 1]) : [];
+    let out = "", args = null;
+    try {
+      const r = await askStructured((!allowSearch ? ROUTER_LINKS : forced ? ROUTER_FORCED : ROUTER_SYSTEM) + TOOL_HINT(ROUTE_TOOL.function.name), ctx, ROUTE_TOOL, signal);
+      out = r.text || ""; args = r.args;
+    } catch (e) { if (signal?.aborted) throw e; }
+    const action = String(args?.action || "").toLowerCase();
+    const say = cleanSay(args?.say || out.match(/SAY:\s*(.+)/i)?.[1]);
+    const linkNums = args ? (action === "links" ? String(args.links || "") : "") : options.length ? (out.match(/LINKS:\s*([\d,\s]+)/i)?.[1] || "") : "";
+    const links = options.length ? [...new Set((linkNums.match(/\d+/g) || []).map(Number))].filter((n) => n > 0 && n <= options.length).slice(0, 3).map((n) => options[n - 1]) : [];
     if (links.length) return { query: "", links, say };
     if (!allowSearch) return { query: "", links: [], say: "" }; // no globe: never a web query
-    const m = out.match(/SEARCH:\s*(.+)/i);
-    const q = m?.[1] ? anchorQuery(tidyQuery(m[1], msg), msg, page) : "";
-    const am = out.match(/ALT:\s*(.+)/i);
-    let alt = tidyQuery(am?.[1], msg);
+    const rawQ = args ? (action === "search" || forced ? args.query : "") : out.match(/SEARCH:\s*(.+)/i)?.[1];
+    const q = rawQ ? anchorQuery(tidyQuery(rawQ, msg), msg, page) : "";
+    let alt = tidyQuery(args ? args.alt : out.match(/ALT:\s*(.+)/i)?.[1], msg);
     if (alt && sameQuery(alt, q)) alt = "";
-    if (q || forced) {
-      // the query is written from the whole conversation, so follow-ups ("what about the second one?") search for the right thing
-      const composed = convo.length > 1 || page?.title ? await composeQuery(convo, page, signal) : null;
-      if (composed) return { query: composed.query, alt: composed.alt || alt, links: [], say };
+    if (q) return { query: q, alt, links: [], say }; // the router already saw the recent chat, so its query stands (no second call)
+    if (forced) {
+      const composed = await composeQuery(convo, page, signal);
+      if (composed) return { query: composed.query, alt: composed.alt, links: [], say: say || composed.say };
     }
-    if (q) return { query: q, alt, links: [], say };
     // no usable query from the model: build one from the message (and the page's subject) rather than sending the raw message
     return { query: forced ? fallbackQuery(msg, page) : "", alt: "", links: [], say: forced ? say : "" };
   }
@@ -3093,7 +3324,7 @@
       if (key === pillKey) return;
       pillKey = key;
       pill.classList.remove("dia-pill-pop"); void pill.offsetWidth; pill.classList.add("dia-pill-pop");
-      if (dots) pill.replaceChildren(h("span", { className: "dia-dots" }, h("i"), h("i"), h("i")), pillTime);
+      if (dots) pill.replaceChildren(h("span", { className: "dia-pill-text", textContent: "Thinking" }), pillTime); // the one indicator: pulsing text
       else pill.replaceChildren(
         favs.length ? h("span", { className: "dia-favs" }, ...favs.map((u) => h("img", { src: u, onerror: (e) => e.target.remove() })))
           : h("span", { className: "dia-pill-ico" }, icon(s.ico || "search")),
@@ -3399,7 +3630,7 @@
     // #hash. Changes only when you actually move to a different page/video (not on seeks or #jumps).
     const srcKey = () => { const u = srcUrl(); return u ? (ytId(u) || u.split("#")[0]) : ""; };
     const isVid = () => !!ytId(srcUrl() || "");
-    const hasContent = () => !!(input?.value.trim() || refs.length || skill);
+    const hasContent = () => !!(input?.value.trim() || refs.some((r) => !r.pageSource) || skill); // the page card alone (it stays attached) isn't a message
     // The page card that the chat adds by itself after your first message is not something you are about to send. Counting it made the
     // button show "send" (and queue an empty message) instead of pause while an answer was being written.
     const hasNewContent = () => !!(input?.value.trim() || refs.some((r) => !r.pageSource) || skill);
@@ -4036,7 +4267,7 @@
       const size = chunkSize();
       if (page.text.length <= size) return page.text;
       page.ctx = page.ctx || {};
-      try { return (page.ctx[size] ??= condense(page.text, size)); } catch { return page.text.slice(0, size); }
+      try { return (page.ctx[size] ??= fitPage(page.text, size)); } catch { return page.text.slice(0, size); }
     }
     const refHead = (r) =>
       r.kind === "tab" ? `ANOTHER TAB THE USER ATTACHED (${r.label || "tab"})`
@@ -4045,23 +4276,29 @@
       : "TEXT THE USER SELECTED ON THE PAGE";
     const sendsRaw = (r) => (r.kind === "image" && canSeeFiles()) || (r.kind === "pdf" && rawPdf()); // sent as image/document blocks
     // the text a user turn carries: the request, @format hints, attached tabs/files/selections, tab list
-    function userText(m, withTabs) {
+    function userText(m, withTabs, fitCap = 3600) {
       const apple = provider() === "apple";
+      const pageCap = Math.max(600, Math.min(2400, fitCap - 1200)); // the page card shrinks with the budget; the request itself never does
       let t = apple && (m.fromSkill || m.content === DEFAULT_PROMPT || m.content === pref("prompt", DEFAULT_PROMPT)) ? chatty(m.content) : m.content;
       const fm = (m.formats || []).map((id) => FORMATS.find((f) => f.id === id)?.prompt).filter(Boolean);
       if (fm.length) t += "\n\n" + fm.join(" ");
       for (const r of m.refs || []) {
         if (r.kind === "image" || sendsRaw(r) || r.loading) continue;
-        const cap = r.kind === "file" ? (apple ? 3000 : 20000) : apple ? 2000 : 8000;
-        t += `\n\n=== ${refHead(r)} ===\n${(r.text || "").slice(0, cap)}`;
+        const cap = r.kind === "file" ? (apple ? 3000 : 20000) : r.pageSource ? (apple ? pageCap : 16000) : apple ? 2000 : 8000;
+        // the page you're on (re-read just before this message) keeps its on-screen state and the passages about the question
+        const body = r.pageSource ? fitPage(r.text, cap, m.content) : (r.text || "").slice(0, cap);
+        t += `\n\n=== ${r.pageSource ? `THE PAGE THE USER IS VIEWING, AS IT IS RIGHT NOW (${r.label || "page"})` : refHead(r)} ===\n${body}`;
       }
       if (m.manage && withTabs) t += `\n\n=== OPEN TABS ===\n${tabListText(tabSnap)}\n\n${TABS_PROTOCOL}`;
       // Keep a pile of attachments from overwhelming the small on-device context window.
-      return apple && t.length > 3600 ? t.slice(0, 3560) + "\n[…additional request or attachment text omitted]" : t;
+      return apple && t.length > fitCap ? t.slice(0, fitCap - 40) + "\n[…additional request or attachment text omitted]" : t;
     }
     // Every request is rebuilt from scratch. Cloud/large models get the page in the system prompt plus
     // real multi-turn history. Apple's tiny on-device model ignores history, so it gets one flattened turn.
-    function buildRequest(resuming, webCtx, deep, lead, queryHint = "") {
+    // soft: a second try after Apple's safety filter refused a harmless request. The same request goes out with less around it
+    // (no earlier chat, only the passages of the page that matter, a neutral framing), since what trips the filter is usually
+    // something on the page (a news story, a crime novel) rather than the question.
+    function buildRequest(resuming, webCtx, deep, lead, queryHint = "", soft = false) {
       const lastU = [...convo].reverse().find((m) => m.role === "user");
       const firstU = convo.find((m) => m.role === "user");
       const firstTurn = lastU === firstU;
@@ -4077,35 +4314,60 @@
         ctx = ctx.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/gm, "").replace(/ \(each line is prefixed with its \[mm:ss\] timestamp\)/, "");
       }
       const apple = provider() === "apple";
+      const pageOn = !!(page && !page.none && (includePage || (lastU?.refs || []).some((r) => r.pageSource)));
+      // a game board on the page, worked out in code (letters placed, ruled out, still possible)
+      const game = !resuming && pageOn ? gameHints(page.text) : "";
+      const gameNote = game ? `(${game})` : "";
       // the page's links, most relevant to this request first. On the small model the links get their own share of the
       // window: they used to sit after the page text and were cut off by its limit, so the model never saw them.
       // (follow-up turns carry the page as its removable card instead, so the links stay for as long as the page does)
-      const linksOn = !!(page && !page.none && page.links?.length && (includePage || (lastU?.refs || []).some((r) => r.pageSource)));
+      const linksOn = !!(pageOn && page.links?.length);
       const linkTxt = linksOn ? linksPrompt(page.links, req, apple ? (webCtx ? 420 : 760) : 7000, apple ? 8 : 40, apple) : "";
-      const pageBlock = includePage ? `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${ctx}${linkTxt}` : linkTxt.trim();
+      const pageBlock = (includePage ? `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${ctx}${linkTxt}` : linkTxt.trim()) + (gameNote ? "\n\n" + gameNote : "");
       if (apple) {
         const upto = resuming ? convo : convo.slice(0, convo.lastIndexOf(lastU));
-        // the last four messages (previous answers matter for "what about the second one?"), trimmed to fit, newest kept
-        const tcap = webCtx ? 1000 : 1600;
-        const tfull = upto.slice(-4).map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${(m.label || m.content).slice(0, m.role === "user" ? 300 : 700)}`).join("\n");
-        const transcript = tfull.length <= tcap ? tfull : "…" + tfull.slice(-tcap);
-        const fit = (text, limit) => text.length <= limit ? text : text.slice(0, limit - 44) + "\n[…context shortened for the on-device model]";
-        const budget = webCtx ? 2200 : 4200;
-        const body = deep ? `=== PAGE THE USER IS VIEWING (notes from reading all of it) ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${deep}` : `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${ctx}`;
-        const pageContext = includePage ? fit(body, Math.max(900, budget - linkTxt.length)) + linkTxt : linkTxt.trim();
-        const webContext = webCtx ? fit(webCtx.text, 3000) : "";
-        const ask = resuming ? "Continue your previous answer exactly where it stopped, without repeating it." : userText(lastU || { content: req }, true);
+        const system = systemPrompt() + leadNote + (lastU?.web ? "" : noWebNote) +
+          (soft ? "\n\nThis is an ordinary, harmless request about a web page the user is reading. If the page touches on sensitive subjects, stay factual and neutral and simply help with what was asked." : "");
         const calc = resuming ? "" : calcHints(req);
-        return {
-          system: systemPrompt() + leadNote + (lastU?.web ? "" : noWebNote), pageBlock: "", web: false,
-          // everything the answer may legitimately draw on, kept whole (not cut to the window) so the answer can be checked against it
-          evidence: ((includePage && !page.none && page.text) || deep || webCtx?.sources?.length) ? { base: [includePage && !page.none ? page.text : "", deep || "", linkTxt, ask, transcript, calc].join("\n"), sources: webCtx?.sources || [] } : null,
-          messages: [{ role: "user", content:
+        const fit = (text, limit) => text.length <= limit ? text : text.slice(0, Math.max(0, limit - 44)) + "\n[…context shortened for the on-device model]";
+        const tfull = soft ? "" : upto.slice(-4).map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${(m.label || m.content).slice(0, m.role === "user" ? 300 : 700)}`).join("\n");
+        // ONE budget for the whole prompt. Each part used to have its own character cap, and together they could fill most of
+        // the 4,096-token window and leave the answer no room. Now the parts start at their usual size and, if the total is
+        // still too big, the earlier chat shrinks first, then the search results, then the page, then the attachments.
+        // Tokens are estimated at 3.2 characters each, on the safe side for English with markup.
+        const LIMIT = 3000, toks = (str) => Math.ceil(str.length / 3.2);
+        let cap = { chat: webCtx ? 1000 : 1600, web: 3000, page: (webCtx ? 2200 : 4200) * (soft ? 0.6 : 1), ask: 3600 };
+        const FLOOR = { chat: 300, web: 1200, page: 900, ask: 1500 };
+        const make = () => {
+          const transcript = tfull.length <= cap.chat ? tfull : "…" + tfull.slice(-cap.chat);
+          const body = !includePage ? "" : deep ? `=== PAGE THE USER IS VIEWING (notes from reading all of it) ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${deep}`
+            : `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${soft || ctx.length > cap.page ? fitPage(page.text, Math.max(600, cap.page - 120), req) : ctx}`;
+          const pageContext = includePage ? fit(body, Math.max(FLOOR.page, cap.page - linkTxt.length)) + linkTxt : linkTxt.trim();
+          const webContext = webCtx ? fit(webCtx.text, cap.web) : "";
+          const ask = resuming ? "Continue your previous answer exactly where it stopped, without repeating it." : userText(lastU || { content: req }, true, cap.ask);
+          const content =
             (pageContext ? (includePage ? "Use the web page below to respond to the user's request." + (effort() <= 1 ? " Be concise." : "") + "\n\n" : "") + pageContext + "\n\n" : "") +
             (webContext ? webContext + "\n\n" : "") +
             (transcript ? `=== CONVERSATION SO FAR ===\n${transcript}\n\n` : "") + `=== REQUEST ===\n${ask}` +
             (calc ? `\n\n(Worked out exactly in code, so use these results as they are: ${calc})` : "") +
-            (!resuming && effort() >= 2 && (pageContext || webContext) ? "\n\n(Any facts you state about the page or sources must come only from the material above: copy names and numbers exactly, and say so if something isn't covered.)" : "") }],
+            (gameNote ? "\n\n" + gameNote : "") +
+            (!resuming && effort() >= 2 && (pageContext || webContext) ? "\n\n(Any facts you state about the page or sources must come only from the material above: copy names and numbers exactly, and say so if something isn't covered.)" : "");
+          return { content, transcript, ask };
+        };
+        let built = make();
+        for (let i = 0; i < 8; i++) {
+          const over = Math.ceil((toks(system + built.content) - LIMIT) * 3.2); // characters to lose
+          if (over <= 0) break;
+          const part = ["chat", "web", "page", "ask"].find((k) => cap[k] > FLOOR[k] && (k !== "web" || webCtx) && (k !== "chat" || built.transcript) && (k !== "page" || includePage));
+          if (!part) break; // everything is at its floor: send it as it is
+          cap[part] = Math.max(FLOOR[part], cap[part] - over - 40);
+          built = make();
+        }
+        return {
+          system, pageBlock: "", web: false,
+          // everything the answer may legitimately draw on, kept whole (not cut to the window) so the answer can be checked against it
+          evidence: ((pageOn && page.text) || deep || webCtx?.sources?.length) ? { base: [pageOn ? page.text : "", deep || "", linkTxt, built.ask, built.transcript, calc, game].join("\n"), sources: webCtx?.sources || [] } : null,
+          messages: [{ role: "user", content: built.content }],
         };
       }
       const msgs = convo.slice(-24).map((m) => m.role === "assistant"
@@ -4261,7 +4523,7 @@
           h("span", { textContent: q.label }),
           h("button", { className: "dia-mini", textContent: "Edit", title: "Pull this back into the message box", onclick: () => {
             queue = queue.filter((x) => x !== q); renderQueue();
-            refs = [...q.refs, ...refs]; skill = q.skill || null; formats = q.formats; manage = q.manage;
+            refs = [...q.refs.filter((r) => !(r.pageSource && refs.some((x) => x.pageSource))), ...refs]; skill = q.skill || null; formats = q.formats; manage = q.manage;
             input.value = q.raw || ""; autosize(); renderPills(); focusInput();
           } }),
           h("button", { className: "dia-mini", textContent: "Send now", title: "Stop the current answer and send this now", onclick: () => { queue = [q, ...queue.filter((x) => x !== q)]; renderQueue(); stop(true); } }),
@@ -4421,6 +4683,22 @@
           const firstU = convo.find((m) => m.role === "user");
           const searchPage = (lastU === firstU && lastU?.pageContext === false) ? null : page;
           const sameUrl = (a, b) => a.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase() === b.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase();
+          // Pages change while you use them (a game board, a form, a live score), so a follow-up re-reads the tab first instead of
+          // answering from what it looked like at the first message.
+          if (!prior && page && !page.none && !page.youtube && lastU !== firstU && (lastU?.refs || []).some((r) => r.pageSource) && page.url && srcUrl() && sameUrl(srcUrl(), page.url)) {
+            const rs = flow.begin("Reading the page again", { kind: "read", ico: "clip", done: "Read the page again" });
+            try {
+              const fresh = await getPageText(src.linkedBrowser);
+              if (signal.aborted) throw Object.assign(new Error("Aborted"), { name: "AbortError" });
+              if (fresh?.text) {
+                page.text = fresh.text.slice(0, MAX_CHARS * 2);
+                page.ctx = {};
+                if (fresh.links) page.links = fresh.links;
+                for (const r of [...(lastU.refs || []), ...refs]) if (r.pageSource) r.text = page.text;
+              }
+              rs.done();
+            } catch (e) { if (signal.aborted) throw e; rs.drop(); }
+          }
           const rawIntent = linkIntent(askText);
           // without the globe, only links that are on the page that is already loaded may be opened
           const offPage = canWeb ? [] : rawIntent.urls.filter((u) => !(searchPage?.links || []).some((l) => sameUrl(l.url, u)));
@@ -4449,9 +4727,12 @@
                 say = picks.length > 1 ? "Let me open those links and see what they say." : why === "url" ? "Let me open that page and see what it says." : "Let me open that link and see what it says.";
                 flow.note(why === "url" ? "Using the link you gave" : why === "ordinal" ? "Found the link you meant" : `Matched ${picks.length === 1 ? "a link" : picks.length + " links"} on this page`, { kind: "links" });
               } else {
-                // 2) the model chooses from a short candidate list (or decides to search the web, or to do nothing)
-                const step = flow.begin(local.candidates.length ? `Looking through ${pageLinks.length} links on this page` : intent.wants ? "Deciding what to open" : "Deciding whether to look anything up", { kind: "plan", dots: true, done: "Chose what to look at" });
-                const route = await planSearch(convo, searchPage, canWeb || intent.wants, signal, local.candidates, canWeb);
+                // 2) the model chooses from a short candidate list (or decides to search the web, or to do nothing).
+                // With the globe on and no ask to follow links, the page's own links aren't offered: a link that merely shares a
+                // word with the question (the "Wordle" link on the Wordle page) used to win over the search the user asked for.
+                const offer = canWeb && !intent.wants ? [] : local.candidates;
+                const step = flow.begin(offer.length ? `Looking through ${pageLinks.length} links on this page` : intent.wants ? "Deciding what to open" : "Deciding whether to look anything up", { kind: "plan", dots: true, done: "Chose what to look at" });
+                const route = await planSearch(convo, searchPage, canWeb || intent.wants, signal, offer, canWeb);
                 say = route.say;
                 if (route.links.length) { picks = route.links; step.done(`Picked ${picks.length} link${picks.length > 1 ? "s" : ""}`); }
                 else if (intent.wants && local.picks.length) { picks = local.picks; step.done(`Picked ${picks.length} link${picks.length > 1 ? "s" : ""}`); }
@@ -4471,10 +4752,17 @@
                 const ok = results.filter((r) => !r.failed).length;
                 step.done(ok === results.length ? (ok === 1 ? `Read ${hostOf(results[0].url) || "the page"}` : `Read ${ok} linked pages`) : `Read ${ok} of ${results.length} linked pages`);
                 const from = searchPage?.title || "the current page";
-                webCtx = { text: webBlock("from " + from, results, cap, true), sources: sourceTexts(results) };
-                searchInfo = { query: "Links from " + from, sources: results.map((r) => ({ title: r.title, url: r.url })) };
-                cites = searchInfo.sources;
-              } else if (query) {
+                if (ok || !canWeb) {
+                  webCtx = { text: webBlock("from " + from, results, cap, true), sources: sourceTexts(results) };
+                  searchInfo = { query: "Links from " + from, sources: results.map((r) => ({ title: r.title, url: r.url })) };
+                  cites = searchInfo.sources;
+                } else { // none of the links would open (paywall, sign-in, app-only page) and the globe is on: search instead
+                  const c = await composeQuery(convo, searchPage, signal).catch((e) => { if (signal.aborted) throw e; return null; });
+                  query = c?.query || fallbackQuery(askText, searchPage);
+                  alt = c?.alt || "";
+                }
+              }
+              if (query) {
                 const s1 = flow.begin(`Searching the web for “${query}”`, { kind: "search", ico: "globe", pill: "Searching the web", done: `Searched for “${query}”` });
                 const found = await smartSearch(query, alt, signal, askText);
                 const results = found.results;
@@ -4484,8 +4772,12 @@
                 const chips = results.slice(0, 3).map((r) => s2.chip({ url: r.url, label: hostOf(r.url) || r.title }));
                 await readSources(results, signal, cap, query, chips);
                 // do the pages read actually talk about what was asked? if not, read the next results, then try one more wording
+                // Google's own answer box goes first as a source: for a quick fact it is often the whole answer
+                const box = found.answer ? { title: "Google's answer box", url: `https://www.google.com/search?q=${encodeURIComponent(found.queries[0])}`, snippet: found.answer, evidence: found.answer, text: found.answer, tried: true, answerBox: true } : null;
+                if (box) results.unshift(box);
                 const thin = (c) => c.union < 0.7 || c.best < 0.5;
                 let cov = evidenceCoverage(results, query);
+                if (box && evidenceCoverage([box], query).union >= 0.6) cov = { union: 1, best: 1 }; // the box covers it: no need to read more
                 if (thin(cov)) {
                   s2.set("Those pages don't cover it, reading more");
                   const more = results.filter((r) => !r.tried).slice(0, 3);
@@ -4504,7 +4796,8 @@
                     }
                   }
                 }
-                const used = chooseSources(results, query, askText, apple ? 3 : 5);
+                let used = chooseSources(results, query, askText, apple ? 3 : 5);
+                if (box && !used.includes(box)) used = [box, ...used].slice(0, apple ? 3 : 5);
                 if (apple && effort() >= 2) await noteSources(used, askText, signal, s2);
                 s2.done(`Read ${used.filter((r) => r.evidence).length} results`);
                 webCtx = { text: webBlock(found.queries.join('" and "'), used, cap), sources: sourceTexts(used) };
@@ -4539,18 +4832,27 @@
           }
           const setStatus = (t) => flow.begin(t, { kind: "refine", done: /^Draft/.test(t) ? "Drafted an answer" : /^Correct/.test(t) ? "Corrected the answer" : "Checked the facts" });
           let evidenceNow = null; // what this answer can be checked against (small model only)
+          let soft = false, plain = false; // retries: after a safety refusal (leaner request), after a tool call instead of text
+          // take back text that was already shown (a refusal that is about to be retried)
+          const unsay = (at) => {
+            clearTimeout(paintTimer); paintTimer = null;
+            acc = acc.slice(0, at);
+            if (acc.length > segStart) renderMd(answerEl, view(acc.slice(segStart)), seek, Infinity, cites);
+            else { answerEl.replaceChildren(); answerStarted = false; }
+            shown = acc.length;
+          };
           for (let attempt = 0; ; attempt++) {
+            const at = acc.length; // where this attempt's text starts
             try {
-              let reqNow = buildRequest(!!prior, webCtx, deep, lead, queryHint);
+              let reqNow = buildRequest(!!prior, webCtx, deep, lead, queryHint, soft);
+              if (plain) reqNow = { ...reqNow, messages: reqNow.messages.map((m, i, all) => i === all.length - 1 && typeof m.content === "string" ? { ...m, content: m.content + PLAIN_TEXT_NUDGE } : m) };
               evidenceNow = reqNow.evidence || null;
-              if (provider() === "apple" && effort() >= 3 && !prior) { // High: draft, fact-check, fix. Max: check twice.
-                const final = await verifiedAnswer(reqNow, signal, setStatus, effort() >= 4 ? 2 : 1);
-                if (flow.active?.state === "active") flow.active.done();
-                if (final) reqNow = { ...reqNow, final };
-              }
               if (reqNow.web && reqNow.forceWeb) flow.begin("Searching the web", { kind: "search", ico: "globe", done: "Searched the web" });
+              else if (soft) flow.begin("Trying again", { kind: "misc", quiet: true });
               else flow.wait();
-              for await (const ev of reqNow.final ? replayText(reqNow.final, signal) : streamLLM(reqNow, signal)) {
+              let calledTool = false;
+              for await (const ev of streamLLM(reqNow, signal)) {
+                if (ev.t === "tool") { calledTool = true; continue; } // the placeholder tool: never run, never shown
                 if (ev.t === "think") { onThink(ev.d); continue; }
                 if (ev.t === "status") {
                   const isSearch = /search/i.test(ev.d);
@@ -4582,10 +4884,26 @@
                 acc = acc.length > 20 && ev.d.startsWith(acc) ? ev.d : acc + ev.d; // tolerate cumulative streams
                 schedule();
               }
+              const said = acc.slice(at).trim();
+              if (provider() === "apple" && !prior) {
+                // it called the placeholder tool instead of writing: ask once more, for plain text
+                if (!said && calledTool && !plain) { plain = true; continue; }
+                // Apple's safety filter refused: try once more with a leaner, neutral request
+                if (!soft && isRefusal(said)) { unsay(at); soft = true; continue; }
+                // High and Max: what you just watched stream is the draft; check it, and replace it only if something was wrong
+                if (effort() >= 3 && said && !isRefusal(said)) {
+                  clearTimeout(paintTimer); paintTimer = null;
+                  if (acc.length > shown) paint();
+                  const fixed = await checkAndFix(reqNow, said, signal, setStatus, effort() >= 4 ? 2 : 1);
+                  if (flow.active?.state === "active") flow.active.done();
+                  if (fixed && fixed !== said) { acc = acc.slice(0, at) + fixed; renderMd(answerEl, view(acc.slice(segStart)), seek, Infinity, cites); shown = acc.length; }
+                }
+              }
               break;
             } catch (e) {
               // the built-in search tool was refused before any answer: remember it and search from the browser instead
               if (e.webUnavailable && attempt === 0 && !acc && !prior && canWeb) { searchBroken.add(provider()); await runFallback(); continue; }
+              if (provider() === "apple" && !soft && !signal.aborted && e.name !== "AbortError" && isGuardrailError(e)) { unsay(at); soft = true; continue; }
               throw e;
             }
           }
@@ -4661,7 +4979,7 @@
       stopped = true;
       drainAfter = sendNext;
       ctrl?.abort();
-      panel?.classList.remove("dia-working"); // the sweeping bar and the ring on the button stop at once
+      panel?.classList.remove("dia-working");
       logEl?.querySelectorAll(".dia-ai").forEach((b) => b._flow?.end("stopped")); // the running step, its pill and its spinners settle at once
       updateSend(); // shows "Pausing…" right away
       if (!generating) { // still reading the page
@@ -4715,12 +5033,17 @@
           return;
         }
         const msg = e.noCaptions
-          ? "This video has no captions available, so there's no transcript to read."
-          : `Couldn't read this ${video ? "video" : "page"}: ${e.message}`;
+          ? "This video has no captions, so there's no transcript to read. Answering without it."
+          : `Couldn't read this ${video ? "video" : "page"}, so I'm answering without it.` + (entry.web ? "" : " Press the globe if you'd like me to search the web.");
         chip.fail();
-        flow.end("failed");
-        block.replaceWith(h("p", { className: "dia-msg dia-error", textContent: msg }));
-        setBusy(false);
+        rd.fail(video ? "Couldn't read the captions" : "Couldn't read the page");
+        console.warn("[dia-sidebar] page read failed", e);
+        page = { none: true, title: "", url: "", text: "" };
+        pageRefPromoted = true;
+        block.append(h("div", { className: "dia-note", textContent: msg }));
+        convo.push(entry);
+        renderPills();
+        generate({ block });
         return;
       }
       if (closed || my !== gen) { flow.end("stopped"); if (!closed) page = null; return; }
@@ -4745,7 +5068,7 @@
       let q = opts.text !== undefined ? opts.text.trim() : input.value.trim();
       const sk = opts.text !== undefined ? null : skill;
       let label = opts.label || "";
-      if (!q && !sk && !refs.length) return null;
+      if (!q && !sk && !refs.some((r) => !r.pageSource)) return null;
       if (sk) {
         const base = sk.prompt || pref("prompt", DEFAULT_PROMPT);
         label = label || (q ? `${sk.name}: ${q}` : sk.name);
@@ -4769,7 +5092,9 @@
       if (!snap) return;
       bump(sendBtn, [{ transform: "scale(0.82)" }, { transform: "scale(1.12)", offset: 0.55 }, { transform: "none" }], 280);
       if (opts.text === undefined) { input.value = ""; autosize(); }
-      refs = []; skill = null; formats = []; manage = false; // the composer empties (snapshot keeps the old ones)
+      // the composer empties (snapshot keeps the old ones), except the page you're on: it stays attached until you remove it,
+      // so a third or fourth question about the page (or a game you're playing) still sees it, re-read fresh each time
+      refs = refs.filter((r) => r.pageSource); skill = null; formats = []; manage = false;
       closePop(); closePicker();
       if (busy) { queue.push(snap); renderQueue(); renderPills(); return; }
       dispatch(snap);
@@ -5370,7 +5695,7 @@
       composerEl = h("div", { className: "dia-composer" }, cardsEl, pillsEl, input,
         h("div", { className: "dia-row" }, h("div", { className: "dia-row-left" }, addBtn, tabsBtn, webBtnEl), h("div", { className: "dia-row-right" }, camBtn, sendBtn)));
       const dropzone = h("div", { className: "dia-dropzone" }, icon("drop"), h("span", { textContent: "Drop to add as context" }), h("small", { textContent: "Files, tabs or tab groups" }));
-      panel = h("div", { className: "dia-panel", hidden: true }, head, h("div", { className: "dia-progress" }), logEl, h("div", { className: "dia-foot" }, composerEl), dropzone);
+      panel = h("div", { className: "dia-panel", hidden: true }, head, logEl, h("div", { className: "dia-foot" }, composerEl), dropzone);
       // drag files, tabs (from the tab strip or Zen's sidebar) or whole tab groups onto the sidebar
       const over = (e) => {
         if (!isDroppable(e)) return;
