@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.0
+
+- **The sidebar can suggest a web search.** With the globe off, when a question really needs the web (a release date, a price, today's news, or something the page doesn't cover), a small "Might need the web" line appears under the answer with a **Search the web** button. It searches for that one message only; the globe stays as you left it. It's kept rare: the model has to flag it and there has to be a reason (the answer admits the page doesn't have it, or the question is plainly about something current). It never appears for summaries, translations, rewrites or Skills; at most once every four messages; "Not now" backs it off for eight, twice ends it for that chat; and never once you've turned the globe off yourself in that chat.
+- **The top edge is a blur, not a shadow.** With Liquid Glass, the chat scrolling under the header turns frosted and fades, with no tint, so there's no dark band across the top.
+- Fixed a false "Heads-up: I couldn't find…" note when a figure was only in the page's title.
+
+## 1.6.1
+
+- **Liquid Glass is back to its fuller look, more gently.** Clearer glass, a rim of light around the edges, a faint inner glow and sheen, header buttons as small glass capsules, glass on the activity pill and suggestions, and a soft press effect, each at a lower strength than in 1.5.0. The highlight that followed the pointer and the glass send/pause button stay out; the send button keeps its normal solid look. The animation performance fixes from 1.6.0 stay in.
+
 ## 1.6.0
 
 **Smoother animations**

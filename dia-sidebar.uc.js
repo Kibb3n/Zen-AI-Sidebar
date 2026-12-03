@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.6.0";
+  const VERSION = "1.7.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -284,46 +284,68 @@
   .dia-think-body { margin-top: 6px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); white-space: pre-wrap; max-height: 180px; overflow-y: auto; scrollbar-width: thin; }
 
   /* ---------- Liquid Glass (macOS Tahoe and later; never Windows or Linux) ----------
-     A restrained take: frosted rather than clear, so text over it stays easy to read; a hairline edge that is only a little brighter
-     at the top; soft, short shadows; no moving highlights or springy squeezes. Apple's material isn't available to web code, so
-     it is built from a light blur of what's behind, a mostly opaque fill tinted with the space colour, and that hairline. Only the
-     surfaces that float over the moving chat (the message box, menus, the source preview, the jump button) get the live blur;
-     the rest share the fill. The chat itself stays solid. */
+     Apple's material isn't available to web code, so it is built from what CSS has: a blurred, slightly saturated view of what's
+     behind; a thin fill tinted with the space colour; a rim of light around the edge, brightest at the top-left; a faint inner glow
+     and a fixed soft sheen near the top. Kept deliberately gentle: no highlight that follows the pointer, and the send button keeps
+     its normal solid look. Only the controls that float over content are glass (the message box, header controls, the activity
+     pill, suggestions, menus, previews, the jump button); the chat itself stays solid. A live blur is used only where something
+     moves behind the glass, since each one costs a repaint on every scroll frame. */
   &.dia-glass {
-    --lg-fill: light-dark(rgba(252, 252, 254, 0.66), rgba(38, 38, 44, 0.62));
-    --lg-fill-strong: light-dark(rgba(252, 252, 254, 0.86), rgba(34, 34, 40, 0.86));
-    --lg-edge: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.09));
-    --lg-top: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.08));
-    --lg-shadow: light-dark(0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.25)), light-dark(0 4px 14px rgba(20, 20, 40, 0.06), 0 6px 18px rgba(0, 0, 0, 0.28));
-    --lg-blur: blur(12px) saturate(140%);
+    --lg-fill: light-dark(rgba(255, 255, 255, 0.46), rgba(38, 38, 44, 0.46));
+    --lg-fill-strong: light-dark(rgba(250, 250, 252, 0.8), rgba(32, 32, 38, 0.8));
+    --lg-rim: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.2));
+    --lg-rim-low: light-dark(rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.06));
+    --lg-edge: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.07));
+    --lg-glow: light-dark(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02));
+    --lg-sheen: light-dark(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.05));
+    --lg-shadow: light-dark(0 4px 16px rgba(20, 20, 40, 0.08), 0 6px 20px rgba(0, 0, 0, 0.32));
+    --lg-blur: blur(16px) saturate(165%) brightness(1.03);
   }
-  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump) {
-    background: color-mix(in srgb, var(--tint) 4%, var(--lg-fill));
+  &.dia-glass :is(.dia-flow-pill, .dia-sugg, .dia-modelbtn, .dia-head .dia-icon) { position: relative; } /* the others are already positioned */
+  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-modelbtn, .dia-head .dia-icon) {
+    isolation: isolate;
+    background: radial-gradient(120% 70% at 25% -25%, var(--lg-sheen), transparent 60%), color-mix(in srgb, var(--tint) 6%, var(--lg-fill));
     border: 0.5px solid var(--lg-edge);
-    box-shadow: inset 0 0.5px 0 var(--lg-top), var(--lg-shadow);
+    box-shadow: inset 0 1px 0.5px var(--lg-rim-low), inset 0 0 12px var(--lg-glow), var(--lg-shadow);
   }
-  &.dia-glass :is(.dia-composer, .dia-jump) { -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); }
-  &.dia-glass .dia-composer { border-radius: 24px; }
-  &.dia-glass .dia-composer .dia-card { background: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05)); }
-  &.dia-glass :is(.dia-sugg, .dia-flow-pill):hover { background: color-mix(in srgb, var(--fg) 6%, var(--lg-fill)); }
-  /* header: plain icons, as before; the model name sits in a faint capsule */
-  &.dia-glass .dia-modelbtn { color: var(--fg); border-radius: 999px; background: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05)); }
-  &.dia-glass .dia-modelbtn:hover { background: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.09)); }
-  /* menus and the preview card hold text, so they are nearly opaque */
+  /* the rim of light: brightest along the top-left edge, fading round, catching a little at the bottom-right */
+  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-modelbtn, .dia-head .dia-icon)::after {
+    content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(145deg, var(--lg-rim) 0%, transparent 30%, transparent 70%, var(--lg-rim-low) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  /* live blur only on what floats over the moving chat */
+  &.dia-glass :is(.dia-composer, .dia-jump, .dia-modelbtn, .dia-head .dia-icon) { -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); }
+  /* header controls are small glass capsules */
+  &.dia-glass .dia-head .dia-icon { width: 32px; height: 32px; border-radius: 50%; color: var(--fg); }
+  &.dia-glass .dia-head .dia-layout { width: auto; border-radius: 999px; padding: 0 8px 0 9px; } /* two icons: a capsule, not a circle */
+  &.dia-glass .dia-modelbtn { color: var(--fg); padding-inline: 12px 9px; border-radius: 999px; }
+  &.dia-glass :is(.dia-head .dia-icon, .dia-modelbtn, .dia-sugg, .dia-flow-pill):hover {
+    background: radial-gradient(120% 70% at 25% -25%, var(--lg-sheen), transparent 60%), color-mix(in srgb, var(--fg) 7%, var(--lg-fill)); }
+  /* pressing a glass control gives a little, and settles back */
+  &.dia-glass :is(.dia-sugg, .dia-flow-pill, .dia-head .dia-icon, .dia-modelbtn) { transition: transform 0.3s cubic-bezier(0.3, 1.25, 0.6, 1), background-color 0.15s; }
+  &.dia-glass :is(.dia-sugg, .dia-flow-pill, .dia-head .dia-icon, .dia-modelbtn):active { transform: scale(0.96); }
+  /* the message box is the main glass surface */
+  &.dia-glass .dia-composer { border-radius: 26px; }
+  &.dia-glass .dia-composer .dia-card { background: light-dark(rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.06)); box-shadow: inset 0 0.5px 0 var(--lg-rim-low); }
+  /* menus and the preview card hold text, so their glass is thicker */
   &.dia-glass :is(.dia-menu, .dia-hmenu, .dia-citecard) {
-    background: color-mix(in srgb, var(--tint) 3%, var(--lg-fill-strong));
+    background: radial-gradient(120% 60% at 25% -20%, var(--lg-sheen), transparent 60%), color-mix(in srgb, var(--tint) 5%, var(--lg-fill-strong));
     -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
-    border: 0.5px solid var(--lg-edge); border-radius: 16px;
-    box-shadow: inset 0 0.5px 0 var(--lg-top), light-dark(0 10px 30px rgba(20, 20, 40, 0.12), 0 12px 32px rgba(0, 0, 0, 0.45));
+    border: 0.5px solid var(--lg-edge); border-radius: 18px;
+    box-shadow: inset 0 1px 0.5px var(--lg-rim), inset 0 0 14px var(--lg-glow), light-dark(0 12px 32px rgba(20, 20, 40, 0.14), 0 14px 36px rgba(0, 0, 0, 0.48));
   }
   /* the header and the message box float over the chat, which scrolls beneath them; a soft fade where they meet it */
   &.dia-glass .dia-head { position: absolute; top: 0; left: 0; right: 0; z-index: 4; }
   &.dia-glass .dia-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; }
-  &.dia-glass :is(.dia-head, .dia-foot)::before { content: ""; position: absolute; left: 0; right: 0; z-index: -1; pointer-events: none; }
-  &.dia-glass .dia-head::before { top: 0; bottom: -24px; border-radius: inherit;
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 90%, transparent) 0%, color-mix(in srgb, var(--panel) 72%, transparent) 55%, transparent); }
-  &.dia-glass .dia-foot::before { top: -30px; bottom: 0;
-    background: linear-gradient(to top, color-mix(in srgb, var(--panel) 88%, transparent) 0%, color-mix(in srgb, var(--panel) 62%, transparent) 55%, transparent); }
+  /* the top edge: content sliding under the header is blurred, not darkened. A blur layer with no colour of its own, strongest at
+     the very top and fading out just below the header buttons, so it reads as frosted glass rather than a shadow. */
+  &.dia-glass .dia-head::before { content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -22px; z-index: -1; pointer-events: none; border-radius: inherit;
+    -webkit-backdrop-filter: blur(14px) saturate(150%); backdrop-filter: blur(14px) saturate(150%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgba(0, 0, 0, 0.6) 70%, transparent 100%); }
+  /* near the message box the chat fades only a little, so the glass still shows what's behind it */
+  &.dia-glass .dia-log { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dia-foot-h, 120px) + 12px), rgba(0, 0, 0, 0.55) calc(100% - 14px), rgba(0, 0, 0, 0.55) 100%); }
   &.dia-glass .dia-log { padding-top: calc(var(--dia-head-h, 52px) + 8px); padding-bottom: calc(var(--dia-foot-h, 120px) + 12px); scroll-padding-block: calc(var(--dia-head-h, 52px) + 8px) calc(var(--dia-foot-h, 120px) + 12px); scrollbar-gutter: stable; }
   /* ---------- polish ---------- */
   /* opening and closing: the dock's width animates (the page eases), the chat inside keeps its full width and is clipped */
@@ -353,6 +375,13 @@
   .dia-sources .dia-src { animation: dia-in 0.32s var(--ease) both; }
   /* a loaded chat fades in as one piece, its messages don't each animate again */
   .dia-noanim, .dia-noanim * { animation: none !important; }
+  /* offering a web search: one quiet line under the answer */
+  .dia-weboffer { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-top: 10px; padding: 7px 8px 7px 11px; border-radius: 14px; background: var(--soft); font-size: 12.5px; color: var(--mute); animation: dia-in 0.32s var(--ease) both; }
+  .dia-weboffer > .dia-svg { width: 14px; height: 14px; flex: none; color: var(--accent); }
+  .dia-weboffer-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dia-weboffer > .dia-mini, .dia-weboffer-go { flex: none; white-space: nowrap; }
+  .dia-weboffer-go { appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--fg); transition: background-color 0.15s; }
+  .dia-weboffer-go:hover { background: color-mix(in srgb, var(--accent) 32%, transparent); }
   /* jump to latest */
   .dia-foot { position: relative; }
   .dia-jump { appearance: none; position: absolute; z-index: 3; top: -42px; left: 50%; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--pop); color: var(--fg);
@@ -2825,6 +2854,20 @@
     return { wants: textWants || urls.length > 0, textWants, urls, ord };
   }
 
+  // ----- offering a web search (globe off) -----
+  // Shown under an answer as a button, and only when two things agree: the model flagged it (or the answer admits the material
+  // doesn't have it) AND there's a reason in the question or the answer, never for page tasks like summaries. The session adds
+  // a cooldown on top, so it doesn't turn up all the time.
+  const WEB_MARK = /[ \t]*\[\[\s*suggest-web\s*\]\][ \t]*\n?/gi;
+  const PAGE_JOB = /\b(?:summari[sz]e|summary|tl;?dr|proofread|translate|rewrite|rephrase|reword|key (?:points|takeaways|moments)|takeaways|flashcards|explain (?:this|it|that) (?:simply|to me)|action items|outline)\b/i;
+  const ADMITS_GAP = /\b(?:doesn'?t|does not|didn'?t|did not) (?:say|mention|cover|include|specify|state|give|list|show)\b|\bnot (?:mentioned|covered|stated|included|specified|listed|given|on (?:the|this) page|in (?:the|this) (?:page|article))\b|\bno (?:information|details?|mention|data)\b|\bcan'?t (?:find|see|tell|confirm)\b|\bisn'?t (?:on|in|covered|mentioned|stated|listed)\b|\b(?:i|we) don'?t (?:know|have)\b|\bbeyond (?:what|the) (?:the )?page\b/i;
+  const NEEDS_NOW = /\b(?:latest|newest|current(?:ly)?|right now|today|tonight|this (?:week|month|year)|recent(?:ly)?|news|price|prices|cost|how much|release date|releas(?:e|ed|ing)|launch(?:es|ed|ing)?|coming out|come out|ship(?:s|ping)?|available|in stock|score|scores|result|results|standings|weather|who (?:won|is the current)|when (?:will|is|does|did)|still (?:open|available|on)|reviews?|compare|vs\.?|alternatives?)\b/i;
+  function webWouldHelp(ask, answer, flagged) {
+    const q = String(ask || ""), a = String(answer || "");
+    if (!q.trim() || PAGE_JOB.test(q)) return false;
+    const admits = ADMITS_GAP.test(a), now = NEEDS_NOW.test(q);
+    return flagged ? (admits || now) : (admits && now);
+  }
   // ----- is this message about the page? -----
   // The page you're on stays attached after you send, and is re-read for each follow-up. A message that is plainly about something
   // else ("what's the capital of France?") is answered without it, so it doesn't crowd the small model's window or steer the
@@ -4705,9 +4748,33 @@
     function setWeb(on) {
       const was = webOn;
       webOn = !!on;
+      if (was && !webOn) webTurnedOff = true;
       updateWebBtn(was && !webOn);
     }
     function pickSkill(s) { skill = s; renderPills(); focusInput(); }
+    // ----- offering a web search, sparingly -----
+    // At most once every 4 messages; "Not now" backs off for 8 more, and twice ends it for this chat; never once you've turned
+    // the globe off yourself in this chat, and never for skills.
+    let webOfferAt = -99, webNoThanks = 0, webTurnedOff = false;
+    function offerWeb(u, answer, flagged) {
+      if (u.fromSkill || webTurnedOff || webNoThanks >= 2) return false;
+      const turn = convo.filter((m) => m.role === "user").length;
+      if (turn - webOfferAt < (webNoThanks ? 8 : 4)) return false;
+      if (!webWouldHelp(u.label || u.content, answer, flagged)) return false;
+      webOfferAt = turn;
+      return true;
+    }
+    function webOffer(block, u) {
+      const row = h("div", { className: "dia-weboffer" },
+        icon("globe"), h("span", { className: "dia-weboffer-text", textContent: "Might need the web" }),
+        h("button", { className: "dia-weboffer-go", type: "button", textContent: "Search the web", title: "Answer this again with a web search (just for this message)", onclick: () => {
+          if (busy) return;
+          u.web = true; // this message only: the globe stays as it was
+          regenerate();
+        } }),
+        h("button", { className: "dia-mini", type: "button", textContent: "Not now", onclick: () => { webNoThanks++; row.remove(); } }));
+      return row;
+    }
 
     // ----- request building -----
     // the page text fitted to the model in use (cached per size, so switching models mid-chat re-fits it)
@@ -4752,7 +4819,8 @@
       const firstTurn = lastU === firstU;
       const includePage = !!(page && !page.none && (firstTurn ? lastU?.pageContext !== false : !pageRefPromoted));
       const req = lastU?.content || pref("prompt", DEFAULT_PROMPT);
-      const noWebNote = "\n\nYou cannot search or browse the internet in this chat. Work only from the page, what the user attached, and the page's own links listed above (if any). If the answer isn't there, say so plainly and mention that they can press the globe button to let you search the web. Never claim to have looked anything up online.";
+      const noWebNote = "\n\nYou cannot search or browse the internet in this chat. Work only from the page, what the user attached, and the page's own links listed above (if any). If the answer isn't there, say so plainly in one short sentence and answer what you can. Never claim to have looked anything up online. " +
+        "Only when a good answer really depends on information from the web (current events, prices, dates or facts that aren't in the material above), add [[suggest-web]] on its own line at the very end; the user will be offered a web search. Don't add it when the page, the attachments or general knowledge answer the question, or for summaries, rewrites, translations or explanations of the page.";
       // when a sentence was already said before researching, the answer carries on from it
       const leadNote = lead ? `\n\nYou have already started this reply by telling the user: “${lead}” Carry straight on from there with what you found. Don't repeat that sentence or greet them again.` : "";
       let ctx = includePage ? pageCtx() : "";
@@ -4815,7 +4883,7 @@
         return {
           system, pageBlock: "", web: false,
           // everything the answer may legitimately draw on, kept whole (not cut to the window) so the answer can be checked against it
-          evidence: ((pageOn && page.text) || deep || webCtx?.sources?.length) ? { base: [pageOn ? page.text : "", deep || "", linkTxt, built.ask, built.transcript, calc, game].join("\n"), sources: webCtx?.sources || [] } : null,
+          evidence: ((pageOn && page.text) || deep || webCtx?.sources?.length) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, built.transcript, calc, game].join("\n"), sources: webCtx?.sources || [] } : null,
           messages: [{ role: "user", content: built.content }],
         };
       }
@@ -5029,7 +5097,9 @@
       const seek = isVid() ? seekFn() : null;
       const wantTs = /\btimestamp|\bmoment|\bchapter|time ?code|mm:ss|\bjump to\b/i.test([...convo].reverse().find((m) => m.role === "user")?.content || "");
       const clean = (t) => (page?.youtube && seek ? scrubStamps(wantTs ? snapToChapters(t, page.chapters) : t, page.seconds, wantTs) : t);
-      const view = (t) => expandLinkRefs(t, page?.links); // [L3] -> a real link
+      // [L3] -> a real link; the model's [[suggest-web]] flag (or the start of it, mid-stream) is never shown
+      const view = (t) => expandLinkRefs(String(t).replace(WEB_MARK, "").replace(/\n?\s*\[\[[a-z-]{0,12}\]?$/i, ""), page?.links);
+      let flaggedWeb = false;
       const onThink = (d) => {
         thinkAcc += d;
         if (!thinkEl) {
@@ -5369,6 +5439,7 @@
                 }
                 endThink();
                 acc = acc.length > 20 && ev.d.startsWith(acc) ? ev.d : acc + ev.d; // tolerate cumulative streams
+                if (!flaggedWeb && acc.includes("[[")) { flaggedWeb = /\[\[\s*suggest-web\s*\]\]/i.test(acc); }
                 schedule();
               }
               const said = acc.slice(at).trim();
@@ -5396,6 +5467,7 @@
           }
           clearTimeout(paintTimer); paintTimer = null;
           endThink();
+          acc = acc.replace(WEB_MARK, "").replace(/\s+$/, ""); // the model's search flag has been noted; it's not part of the answer
           if (evidenceNow && effort() >= 2 && !prior && acc.length > segStart) { // figures, dates and quotes must be in the sources; citations are checked
             const seg = acc.slice(segStart), g = groundAnswer(seg, evidenceNow);
             if (g.text !== seg) acc = acc.slice(0, segStart) + g.text;
@@ -5453,6 +5525,8 @@
         const srow = sourcesRow(blockEntry.get(block));
         if (srow) block.append(srow);
         block.append(actionsRow(block, stopped));
+        const askedU = [...convo].reverse().find((m) => m.role === "user");
+        if (!stopped && !prior && askedU && !askedU.web && offerWeb(askedU, acc, flaggedWeb)) block.append(webOffer(block, askedU));
       }
       setBusy(false);
       scrollDown(true);
@@ -6128,6 +6202,7 @@
       ctrl?.abort();
       gen++;
       page = null; convo = []; refs = []; queue = []; started = false; generating = false;
+      webOfferAt = -99; webNoThanks = 0; webTurnedOff = false;
       chatId = null; chatTitle = ""; pageRefPromoted = false; usePage = !!srcUrl() && bool("attachpage", true); skill = null; formats = []; manage = false; webOn = false;
       closePop(); closePicker(); closeHMenu(); closeSheet(); clearNote(); clearWebStatus();
       if (input) { input.value = ""; autosize(); }
