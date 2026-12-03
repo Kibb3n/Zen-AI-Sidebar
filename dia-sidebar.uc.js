@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.4.0";
+  const VERSION = "1.5.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -283,6 +283,74 @@
   .dia-think[open] summary .dia-svg { transform: none; }
   .dia-think-body { margin-top: 6px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); white-space: pre-wrap; max-height: 180px; overflow-y: auto; scrollbar-width: thin; }
 
+  /* ---------- Liquid Glass (macOS Tahoe and later; never Windows or Linux) ----------
+     Apple's material isn't available to web code, so it is built from what CSS has: a blurred, brightened, more saturated view
+     of what's behind; a thin fill tinted with the space colour; a bright rim of light around the edge, strongest at the top; a
+     soft inner glow; and a highlight that follows the pointer. Only the controls that float over content are glass (the message
+     box, header controls, the activity pill, suggestions, menus, previews, the jump button); the chat itself stays solid. */
+  &.dia-glass {
+    --lg-fill: light-dark(rgba(255, 255, 255, 0.34), rgba(36, 36, 42, 0.34));
+    --lg-fill-strong: light-dark(rgba(250, 250, 252, 0.72), rgba(32, 32, 38, 0.74));
+    --lg-rim: light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.34));
+    --lg-rim-low: light-dark(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.09));
+    --lg-glow: light-dark(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.035));
+    --lg-sheen: light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.11));
+    --lg-shadow: light-dark(0 8px 26px rgba(20, 20, 40, 0.13), 0 10px 30px rgba(0, 0, 0, 0.42));
+    --lg-blur: blur(22px) saturate(190%) brightness(1.05);
+  }
+  &.dia-glass :is(.dia-flow-pill, .dia-sugg, .dia-modelbtn, .dia-head .dia-icon) { position: relative; } /* the others are already positioned */
+  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-citecard, .dia-modelbtn, .dia-head .dia-icon) {
+    isolation: isolate;
+    background:
+      radial-gradient(140px 90px at var(--gx, 28%) var(--gy, -10%), var(--lg-sheen), transparent 70%),
+      color-mix(in srgb, var(--tint) 8%, var(--lg-fill));
+    -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+    border: 0.5px solid var(--lg-rim-low);
+    box-shadow: inset 0 1px 0.5px var(--lg-rim), inset 0 -0.5px 0.5px var(--lg-rim-low), inset 0 0 14px var(--lg-glow), var(--lg-shadow);
+  }
+  /* the rim of light: brightest at the top-left edge, fading round, catching again at the bottom-right */
+  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-citecard, .dia-modelbtn, .dia-head .dia-icon)::after {
+    content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(145deg, var(--lg-rim) 0%, transparent 34%, transparent 66%, var(--lg-rim-low) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  /* header controls are glass capsules, not bare icons */
+  &.dia-glass .dia-head .dia-icon { width: 32px; height: 32px; border-radius: 50%; color: var(--fg); }
+  &.dia-glass .dia-head .dia-layout { width: auto; border-radius: 999px; padding: 0 8px 0 9px; } /* two icons: a capsule, not a circle */
+  &.dia-glass .dia-modelbtn { color: var(--fg); padding-inline: 12px 9px; border-radius: 999px; }
+  &.dia-glass :is(.dia-head .dia-icon, .dia-modelbtn):hover { background: radial-gradient(140px 90px at var(--gx, 28%) var(--gy, -10%), var(--lg-sheen), transparent 70%), color-mix(in srgb, var(--fg) 10%, var(--lg-fill)); }
+  /* pressing a glass control squeezes it a little, like the real thing */
+  &.dia-glass :is(.dia-sugg, .dia-flow-pill, .dia-head .dia-icon, .dia-modelbtn) { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s; }
+  &.dia-glass :is(.dia-sugg, .dia-flow-pill, .dia-head .dia-icon, .dia-modelbtn):active { transform: scale(0.95); }
+  &.dia-glass .dia-jump.dia-show:active { transform: translate(-50%, 0) scale(0.92); }
+  /* the composer is the main glass surface */
+  &.dia-glass .dia-composer { border-radius: 28px; }
+  &.dia-glass .dia-composer .dia-card { background: light-dark(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.07)); box-shadow: inset 0 0.5px 0 var(--lg-rim-low); }
+  /* the send button: tinted glass */
+  &.dia-glass .dia-send { background: radial-gradient(40px 30px at var(--gx, 35%) var(--gy, 0%), rgba(255, 255, 255, 0.45), transparent 70%), color-mix(in srgb, var(--accent) 82%, transparent);
+    -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), inset 0 -1px 1px rgba(0, 0, 0, 0.12), 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+  /* menus and the preview card hold text, so their glass is thicker */
+  &.dia-glass :is(.dia-menu, .dia-hmenu, .dia-citecard) {
+    background: radial-gradient(220px 120px at var(--gx, 30%) var(--gy, -20%), var(--lg-sheen), transparent 70%), color-mix(in srgb, var(--tint) 6%, var(--lg-fill-strong));
+    -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+    border: 0.5px solid var(--lg-rim-low); border-radius: 18px;
+    box-shadow: inset 0 1px 0.5px var(--lg-rim), inset 0 0 18px var(--lg-glow), 0 16px 40px light-dark(rgba(20, 20, 40, 0.18), rgba(0, 0, 0, 0.5));
+  }
+  /* the header and the message box float over the chat, which scrolls beneath them; a soft blur fades in where they meet it
+     (the "scroll edge" of Tahoe's own apps) */
+  &.dia-glass .dia-head { position: absolute; top: 0; left: 0; right: 0; z-index: 4; }
+  &.dia-glass .dia-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; }
+  &.dia-glass :is(.dia-head, .dia-foot)::before { content: ""; position: absolute; left: 0; right: 0; z-index: -1; pointer-events: none;
+    -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
+  &.dia-glass .dia-head::before { top: 0; bottom: -26px; border-radius: inherit;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 62%, transparent) 30%, transparent);
+    mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+  &.dia-glass .dia-foot::before { top: -30px; bottom: 0;
+    background: linear-gradient(to top, color-mix(in srgb, var(--panel) 55%, transparent) 40%, transparent);
+    mask-image: linear-gradient(to top, #000 60%, transparent); }
+  &.dia-glass .dia-log { padding-top: calc(var(--dia-head-h, 52px) + 8px); padding-bottom: calc(var(--dia-foot-h, 120px) + 12px); scroll-padding-block: calc(var(--dia-head-h, 52px) + 8px) calc(var(--dia-foot-h, 120px) + 12px); }
+  &.dia-glass .dia-log { scrollbar-gutter: stable; }
   /* ---------- polish ---------- */
   /* opening and closing: the dock's width animates (the page eases), the chat inside keeps its full width and is clipped */
   &.dia-dock-anim { overflow: hidden; animation: none !important; }
@@ -760,6 +828,26 @@
   const IS_MAC = (() => { try { return ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs").AppConstants.platform === "macosx"; } catch { return navigator.platform.startsWith("Mac"); } })();
   const HAS_APPLE = IS_MAC; // Apple Intelligence (through AFM Server) is macOS-only: on Windows and Linux it is never listed, offered or mentioned
   const THIS_DEVICE = IS_MAC ? "this Mac" : "this computer";
+  // The macOS version, from the Darwin kernel version: Darwin 20–24 are macOS 11–15, and Apple jumped to macOS 26 (Tahoe) at
+  // Darwin 25. 0 when unknown, and always 0 off the Mac.
+  const MACOS_MAJOR = (() => {
+    if (!IS_MAC) return 0;
+    try {
+      const d = parseInt(Services.sysinfo.getProperty("version"), 10);
+      if (d >= 25) return 26 + (d - 25);
+      if (d >= 20) return d - 9;
+    } catch {}
+    return 0;
+  })();
+  const IS_TAHOE = MACOS_MAJOR >= 26;
+  // Liquid Glass: on a Mac with macOS Tahoe or later (Automatic), or on any Mac when chosen (On). Never on Windows or Linux,
+  // whatever the setting says, and not when the system asks for reduced transparency.
+  const glassOn = () => {
+    if (!IS_MAC) return false;
+    try { if (window.matchMedia("(prefers-reduced-transparency: reduce)").matches) return false; } catch {}
+    const mode = pref("liquidglass", "auto");
+    return mode === "on" || (mode === "auto" && IS_TAHOE);
+  };
   // small, quick motions through the Web Animations API, skipped when the system asks for reduced motion
   const bump = (el, frames, ms = 240) => {
     try { if (el?.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) el.animate(frames, { duration: ms, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }); } catch {}
@@ -3716,12 +3804,29 @@
       grip.addEventListener("pointercancel", up);
     });
     grip.addEventListener("dblclick", () => { setPref("width", "400"); updateDock(); });
+    // Liquid Glass catches the light where the pointer is: the highlight inside a glass control follows it
+    let glassEl = null, glassRaf = 0, gx = 0, gy = 0;
+    dock.addEventListener("pointermove", (e) => {
+      if (!dock.classList.contains("dia-glass") || !motionOK()) return;
+      const el = e.target.closest?.(GLASS_SEL);
+      if (glassEl && glassEl !== el) { glassEl.style.removeProperty("--gx"); glassEl.style.removeProperty("--gy"); }
+      glassEl = el; gx = e.clientX; gy = e.clientY;
+      if (el && !glassRaf) glassRaf = requestAnimationFrame(() => {
+        glassRaf = 0;
+        if (!glassEl) return;
+        const r = glassEl.getBoundingClientRect();
+        glassEl.style.setProperty("--gx", Math.round(gx - r.left) + "px");
+        glassEl.style.setProperty("--gy", Math.round(gy - r.top) + "px");
+      });
+    }, { passive: true });
+    dock.addEventListener("pointerleave", () => { if (glassEl) { glassEl.style.removeProperty("--gx"); glassEl.style.removeProperty("--gy"); glassEl = null; } });
     return dock;
   }
 
   // Opening and closing (the shortcut, the button, the close button) animate the dock's width, so the page eases narrower and wider
   // the way Dia's does, while the chat slides in or out at its full width (clipped, never squeezed). Switching tabs stays instant.
   let animateDock = false, dockAnim = null, lastPanel = null;
+  const GLASS_SEL = ".dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-citecard, .dia-modelbtn, .dia-head .dia-icon, .dia-send, .dia-menu, .dia-hmenu";
   const dockMarginProp = () => (dock.dataset.side === "left" ? "marginInlineEnd" : "marginInlineStart");
   function endDockAnim() {
     if (!dockAnim) return;
@@ -3775,6 +3880,7 @@
     dock.dataset.accent = pref("accent", "space") === "neutral" ? "neutral" : "space";
     dock.style.setProperty("--dia-w", dockWidth() + "px");
     dock.style.setProperty("--dia-fs", { small: "13px", large: "15.5px" }[pref("textsize", "medium")] || "14px");
+    dock.classList.toggle("dia-glass", glassOn());
     const wasHidden = dock.hidden || !!dockAnim?.ghost;
     dock.hidden = false;
     lastPanel = [...panelsEl.children].find((n) => n.classList.contains("dia-panel") && !n.hidden && !n.classList.contains("dia-ghost")) || lastPanel;
@@ -6064,7 +6170,19 @@
       const queueJump = () => { if (!jumpRaf) jumpRaf = requestAnimationFrame(updateJump); };
       logEl.addEventListener("scroll", () => { queueJump(); hideCite(true); }, { passive: true });
       try { new MutationObserver(queueJump).observe(logEl, { childList: true, subtree: true, characterData: true }); } catch {}
-      panel = h("div", { className: "dia-panel", hidden: true }, head, logEl, h("div", { className: "dia-foot" }, jumpBtn, composerEl), dropzone);
+      const footEl = h("div", { className: "dia-foot" }, jumpBtn, composerEl);
+      panel = h("div", { className: "dia-panel", hidden: true }, head, logEl, footEl, dropzone);
+      // With Liquid Glass the header and the message box float over the chat, which scrolls underneath them (so the glass has
+      // something to show through). The chat keeps that much room at its top and bottom, and stays pinned to the newest message
+      // when the message box grows.
+      try {
+        new ResizeObserver(() => {
+          const stick = nearBottom();
+          panel.style.setProperty("--dia-head-h", Math.ceil(head.getBoundingClientRect().height) + "px");
+          panel.style.setProperty("--dia-foot-h", Math.ceil(footEl.getBoundingClientRect().height) + "px");
+          if (stick) scrollDown(false);
+        }).observe(footEl);
+      } catch {}
       // drag files, tabs (from the tab strip or Zen's sidebar) or whole tab groups onto the sidebar
       const over = (e) => {
         if (!isDroppable(e)) return;

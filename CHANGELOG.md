@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+
+- **Liquid Glass on macOS Tahoe and later.** The controls that float over the chat become glass: the message box, the header buttons, the activity pill, the suggestions, menus, source previews and the jump button. That means a blurred, brightened view of what's behind, a thin fill tinted with your space colour, a bright rim of light around the edge, and a highlight that follows your pointer. Pressing a glass control squeezes it slightly. The chat now scrolls beneath the header and the message box, with a soft blur where they meet it, as in Tahoe's own apps. The chat text itself stays solid and readable.
+- It turns on by itself with macOS Tahoe (26) or later. It never appears on Windows or Linux, and it switches off when the system asks for reduced transparency. Setting: Appearance → Liquid Glass (Automatic, On, Off; Mac only).
+
 ## 1.4.0
 
 **Polish**

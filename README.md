@@ -18,6 +18,7 @@ It works on macOS, Windows and Linux with Gemini, Claude, OpenAI, DeepSeek, Olla
 - **Checks itself.** On Apple Intelligence it checks figures, dates and quotes against the page and sources, and flags anything it can't find.
 - **Skills and mentions.** Saved prompts with `/`, and `@` to mention tabs or shape the answer (`@list`, `@steps`, `@table`).
 - **Looks native.** It sits on the opposite side from your tab sidebar, matches your Zen space colours, and keeps history on your computer (optional).
+- **Liquid Glass on macOS Tahoe.** On a Mac with macOS 26 or later, the floating controls are made of glass, tinted with your space colour. Never on Windows or Linux.
 
 ## Install
 

@@ -149,6 +149,31 @@
     ]
   },
   {
+    "property": "mod.dia-sidebar.liquidglass",
+    "label": "Liquid Glass (macOS Tahoe and later)",
+    "type": "dropdown",
+    "defaultValue": "auto",
+    "placeholder": false,
+    "options": [
+      {
+        "label": "Automatic: on with macOS Tahoe or later",
+        "value": "auto"
+      },
+      {
+        "label": "On",
+        "value": "on"
+      },
+      {
+        "label": "Off",
+        "value": "off"
+      }
+    ],
+    "disabledOn": [
+      "windows",
+      "linux"
+    ]
+  },
+  {
     "property": "mod.dia-sidebar.urlbarbutton",
     "label": "Show the chat button in the URL bar",
     "type": "checkbox",
