@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.4.0
+
+**Polish**
+- **Opening and closing ease the page.** The page now eases narrower and wider as the sidebar slides in and out, instead of snapping. The chat slides at its full width and is never squeezed. Switching tabs stays instant.
+- **A starting screen.** An empty chat suggests things to ask about the page you're on: Summarize, Key takeaways and Explain simply on articles; Summarize, Key moments and TL;DR on videos; Give me a hint, How am I doing? and Explain the rules on puzzles. Your own Skills appear too.
+- **Source previews.** Hovering a citation like [1], or a source under the answer, shows a small card with the site, the title and a line from the page.
+- **Jump to latest.** Scroll up while there's more below and an arrow appears to bring you back down.
+- The message box grows and shrinks smoothly as you type.
+- The thinking section opens and closes smoothly (a click mid-way reverses it).
+- Copy buttons turn into a tick and say "Copied" for a moment.
+- When the step changes, the words in the activity pill crossfade and the pill eases to its new width. It's still the one loading indicator.
+- Sources under an answer arrive one after another.
+- Starting a new chat or opening one from History crossfades, and the opened chat appears as one piece.
+- All of it follows the system's reduce motion setting.
+
+## 1.3.0
+
+- **AFM Server starts itself.** If you use Apple Intelligence while AFM Server isn't running, the mod opens it hidden in the background (no window, not brought to the front) and waits until it's ready, showing "Starting Apple Intelligence" meanwhile. It is also started when you open the sidebar or pick Apple Intelligence, so it's usually ready by the time you've typed. Only the AFM Server app installed on your Mac is opened, and only when the server address is on this Mac. If it isn't installed, the answer says where to get it. Turn it off under Advanced: "Start AFM Server automatically in the background when it isn't running".
+
+## 1.2.0
+
+- **The page stays attached, but only goes with messages that are about it.** A follow-up that plainly isn't about the page you're on ("what's the capital of France?") is answered without it, so it doesn't fill the small model's memory or pull the answer towards the page. It errs towards keeping the page: it is left out only when nothing in the message points at it (no "this" or "it", no "the article", no summarise or hint) and none of its words appear on the page. A follow-up to such a message ("and Germany?") stays off the page too. When the page is left out, its pill in your message is dimmed and the answer says so, with a **Use the page** button that answers again with it.
+- The sentence said before a search now speaks to you ("The tweet doesn't say when it ships, so let me look that up") instead of narrating ("ldt is talking about… and wants the release date"). One that narrates anyway is dropped.
+- Asked when something will come out, and the sources only give a related date (a beta, an announcement), the answer now says what that date is and that the actual date isn't given.
+
 ## 1.1.0
 
 **Security**

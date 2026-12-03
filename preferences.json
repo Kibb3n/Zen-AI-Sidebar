@@ -210,6 +210,24 @@
     ]
   },
   {
+    "property": "mod.dia-sidebar.afmautostart",
+    "label": "Start AFM Server automatically in the background when it isn't running",
+    "type": "checkbox",
+    "defaultValue": true,
+    "conditions": [
+      {
+        "if": {
+          "property": "mod.dia-sidebar.advanced",
+          "value": true
+        }
+      }
+    ],
+    "disabledOn": [
+      "windows",
+      "linux"
+    ]
+  },
+  {
     "property": "mod.dia-sidebar.server",
     "label": "AFM Server address",
     "type": "string",

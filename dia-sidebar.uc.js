@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.1.0";
+  const VERSION = "1.4.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -67,21 +67,21 @@
     "You write the web search query for a browser assistant. You are given the page the user is on, the conversation so far and the user's latest message. " +
     "Do not copy the latest message. Work out what the user actually wants to find out right now, using the whole conversation: their earlier questions, the answers already given, " +
     "what 'it', 'that', 'them', 'the second one', 'more' or 'what about X' refers to, and the page they are on. Then write the query a careful researcher would type to find exactly that. " +
-    "Reply with exactly two lines. First line: SAY: one short, casual first-person sentence (max 25 words) about what the page already tells them, if anything, and that you're looking further. Second line: SEARCH: followed by the query. " + QUERY_RULES + " Never add anything else.";
+    "Reply with exactly two lines. First line: SAY: one short, casual first-person sentence (max 25 words) spoken to the user as \"you\" (never describing the user or the page's author in the third person) about what the page already tells them, if anything, and that you're looking further. Second line: SEARCH: followed by the query. " + QUERY_RULES + " Never add anything else.";
   // For models without a built-in search tool: one quick call decides whether (and what) to search
   const ROUTER_SYSTEM =
     "You help a browser assistant decide whether it must look further than the page the user is viewing to answer their latest message. " +
     "Reply with exactly NO when the page excerpt (or general knowledge, rewriting, summarizing, translating, math, coding help) is enough. " +
-    "Otherwise reply with two lines. First line: SAY: one short, casual sentence in the first person (max 25 words) saying what the page does or doesn't tell them about their question and that you're going to look further. " +
+    "Otherwise reply with two lines. First line: SAY: one short, casual sentence in the first person (max 25 words) spoken to the user as \"you\" (never describing the user or the page's author in the third person) saying what the page does or doesn't tell them about their question and that you're going to look further. " +
     "If you are not sure what the page says, just say you'll look it up. Second line: SEARCH: followed by one specific web search query (see the rules below), or LINKS: followed by up to 3 comma-separated numbers from the supplied page-link list. " +
     "Choose LINKS when the user asks about a link embedded in the page and one of the listed links fits. " +
     "Choose a search for news, recent or changing facts, prices, products, people or companies you may not know, facts the page doesn't contain, or when the user asks to look something up online. " + QUERY_RULES + " Never add anything else.";
   const ROUTER_LINKS =
     "You help a browser assistant decide whether it should open links that are embedded in the page the user is viewing, to answer their latest message. You may only use the numbered links in the supplied list: there is no web search. " +
-    "Reply with exactly NO when the page excerpt is enough. Otherwise reply with two lines. First line: SAY: one short, casual sentence in the first person (max 25 words) saying what the page does or doesn't tell them and that you'll check a link on the page. " +
+    "Reply with exactly NO when the page excerpt is enough. Otherwise reply with two lines. First line: SAY: one short, casual sentence in the first person (max 25 words) spoken to the user as \"you\" (never describing the user or the page's author in the third person) saying what the page does or doesn't tell them and that you'll check a link on the page. " +
     "Second line: LINKS: followed by up to 3 comma-separated numbers from the list (when the user asks to open or read links, pick the most relevant ones). Never add anything else.";
   const ROUTER_FORCED =
-    "Act on the user's latest message using the recent chat, the page excerpt and the supplied page-link list. Reply with two lines. First line: SAY: one short, casual first-person sentence (max 25 words) about what the page already tells them, if anything, and that you're going to look further. " +
+    "Act on the user's latest message using the recent chat, the page excerpt and the supplied page-link list. Reply with two lines. First line: SAY: one short, casual first-person sentence (max 25 words) spoken to the user as \"you\" (never describing the user or the page's author in the third person) about what the page already tells them, if anything, and that you're going to look further. " +
     "Second line: if they ask to search/read/follow links embedded in the current page, LINKS: followed by up to 3 relevant numbers from the list; otherwise SEARCH: followed by the single best web search query (see the rules below). " + QUERY_RULES + " Never add anything else.";
   // @formats: steer the shape of the answer
   const FORMATS = [
@@ -283,6 +283,47 @@
   .dia-think[open] summary .dia-svg { transform: none; }
   .dia-think-body { margin-top: 6px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); white-space: pre-wrap; max-height: 180px; overflow-y: auto; scrollbar-width: thin; }
 
+  /* ---------- polish ---------- */
+  /* opening and closing: the dock's width animates (the page eases), the chat inside keeps its full width and is clipped */
+  &.dia-dock-anim { overflow: hidden; animation: none !important; }
+  &.dia-dock-anim > .dia-panels { inset-inline-end: auto; width: var(--dia-w); }
+  &[data-side="left"].dia-dock-anim > .dia-panels { inset-inline-start: auto; inset-inline-end: 0; }
+  .dia-ghost { position: absolute; inset: 0; pointer-events: none; }
+  /* a starting screen: a few things to ask about this page */
+  .dia-empty { margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 2px; }
+  .dia-empty-title { font-size: calc(var(--dia-fs, 14px) + 3px); font-weight: 600; letter-spacing: -0.01em; animation: dia-in 0.4s var(--ease) both; }
+  .dia-suggest { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .dia-sugg { appearance: none; border: 0; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 14px 8px 11px; border-radius: 999px; background: var(--glass); color: var(--fg); font: inherit; cursor: pointer;
+    animation: dia-in 0.4s var(--ease) both; transition: background-color 0.15s, transform 0.2s var(--ease); }
+  .dia-sugg:hover { background: color-mix(in srgb, var(--fg) 17%, transparent); transform: translateX(2px); }
+  .dia-sugg:active { transform: scale(0.97); }
+  .dia-sugg .dia-svg { width: 15px; height: 15px; color: var(--accent); flex: none; }
+  .dia-sugg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* source previews */
+  .dia-citecard { position: absolute; z-index: 12; width: min(280px, calc(100% - 20px)); box-sizing: border-box; padding: 10px 12px; border-radius: 14px; background: var(--pop); border: 1px solid var(--line);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); cursor: pointer; font-size: 12.5px; line-height: 1.45; animation: dia-pop-card 0.18s var(--ease) both; }
+  .dia-citecard-site { display: flex; align-items: center; gap: 6px; color: var(--mute); font-size: 12px; }
+  .dia-citecard-site img { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+  .dia-citecard-site span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dia-citecard-title { margin-top: 4px; font-weight: 600; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dia-citecard-snip { margin-top: 4px; color: var(--mute); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .dia-citecard:hover .dia-citecard-title { text-decoration: underline; text-underline-offset: 2px; }
+  /* sources arrive one after another */
+  .dia-sources .dia-src { animation: dia-in 0.32s var(--ease) both; }
+  /* a loaded chat fades in as one piece, its messages don't each animate again */
+  .dia-noanim, .dia-noanim * { animation: none !important; }
+  /* jump to latest */
+  .dia-foot { position: relative; }
+  .dia-jump { appearance: none; position: absolute; z-index: 3; top: -42px; left: 50%; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--pop); color: var(--fg);
+    display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); opacity: 0; visibility: hidden; transform: translate(-50%, 8px) scale(0.9);
+    transition: opacity 0.2s, transform 0.25s var(--ease), visibility 0s 0.25s, background-color 0.15s; }
+  .dia-jump.dia-show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity 0.2s, transform 0.25s var(--ease), visibility 0s, background-color 0.15s; }
+  .dia-jump:hover { background: color-mix(in srgb, var(--pop) 80%, var(--fg)); }
+  .dia-jump .dia-svg { width: 16px; height: 16px; }
+  /* copy: the icon becomes a tick for a moment */
+  .dia-copybtn.dia-copied { color: var(--accent); }
+  /* the pill's words crossfade when the step changes (the shimmer keeps running) */
+  .dia-pill-text.dia-swap-in { animation: dia-shimmer 1.7s linear infinite, dia-swap 0.28s var(--ease) both; }
   /* the agent's activity, shown the way Dia does it: ONE compact pill for whatever it is doing right now (Reading 1
      attachment, Searching the web…, or three dots while it thinks). When a step is finished it settles into a muted line
      ("Read 1 attachment"). Click either to open the full list of steps; click again to minimise it. */
@@ -405,6 +446,11 @@
   .dia-pill.dia-locked .dia-pill-x { display: none; }
   .dia-sent .dia-pill-x { display: none; }
   .dia-sent .dia-pill { padding-inline-end: 8px; }
+  .dia-pill.dia-skipped { opacity: 0.5; }
+  .dia-pill.dia-skipped .dia-pill-label { text-decoration: line-through; }
+  .dia-pagenote { margin: 0 0 8px; }
+  .dia-linkbtn { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .dia-linkbtn:hover { color: var(--fg); }
   .dia-input, .dia-input:hover, .dia-input:focus, .dia-input:focus-visible {
     appearance: none !important; -moz-default-appearance: none !important; background: transparent !important; border: 0 !important; border-radius: 0 !important;
     outline: 0 !important; box-shadow: none !important; resize: none; width: 100%; box-sizing: border-box; color: inherit; font: inherit; font-size: calc(var(--dia-fs, 14px) + 1px);
@@ -667,6 +713,8 @@
 @keyframes dia-pop { from { transform: scale(0.3); } 60% { transform: scale(1.35); } to { transform: scale(1); } }
 @keyframes dia-pill-in { from { opacity: 0; transform: translateY(5px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dia-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dia-swap { from { opacity: 0; transform: translateY(5px); filter: blur(2px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes dia-pop-card { from { opacity: 0; transform: translateY(4px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dia-sheet-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
 @keyframes dia-menu-up { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dia-menu-down { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
@@ -928,6 +976,73 @@
     s.append(p);
     return s;
   };
+  // ---------- motion ----------
+  // Every animation uses the same curve as the CSS (--ease) and is skipped when the system asks for reduced motion. CSS animations
+  // are already cut to nothing by the reduced-motion block in the stylesheet; script-driven ones check motionOK() first.
+  const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+  const motionOK = () => { try { return !window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return true; } };
+  // a <details> that opens and closes smoothly instead of snapping (the thinking section)
+  function setDetails(d, open) {
+    const body = d.querySelector(":scope > :not(summary)");
+    d._anim?.cancel(); d._anim = null;
+    d._want = open;
+    if (!body || !motionOK() || !d.isConnected) { d.open = open; d._want = undefined; return; }
+    const mt = getComputedStyle(body).marginTop;
+    if (open) {
+      d.open = true;
+      const hh = body.getBoundingClientRect().height;
+      d._anim = body.animate([{ height: "0px", opacity: 0, marginTop: "0px", overflow: "hidden" }, { height: hh + "px", opacity: 1, marginTop: mt, overflow: "hidden" }], { duration: 260, easing: EASE });
+      d._anim.onfinish = () => { d._anim = null; d._want = undefined; };
+    } else {
+      const hh = body.getBoundingClientRect().height;
+      d._anim = body.animate([{ height: hh + "px", opacity: 1, marginTop: mt, overflow: "hidden" }, { height: "0px", opacity: 0, marginTop: "0px", overflow: "hidden" }], { duration: 200, easing: EASE });
+      d._anim.onfinish = () => { d.open = false; d._anim = null; d._want = undefined; };
+    }
+  }
+  function smoothDetails(d) {
+    d.querySelector("summary")?.addEventListener("click", (e) => { e.preventDefault(); setDetails(d, !(d._want ?? d.open)); }); // a click mid-animation reverses it
+    return d;
+  }
+  // a short preview of a source when you hover its [1] or its chip under the answer: icon, site, title and a line from it
+  let citeCard = null, citeTimer = null;
+  function hideCite(now) {
+    clearTimeout(citeTimer); citeTimer = null;
+    const c = citeCard; citeCard = null;
+    if (!c) return;
+    if (now || !motionOK()) { c.remove(); return; }
+    c.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(3px) scale(0.98)" }], { duration: 120, easing: "ease-in" }).onfinish = () => c.remove();
+  }
+  function citeHover(el, src) {
+    el.addEventListener("mouseenter", () => {
+      clearTimeout(citeTimer);
+      citeTimer = setTimeout(() => {
+        const panel = el.closest(".dia-panel");
+        if (!panel || !el.isConnected) return;
+        hideCite(true);
+        const host = hostOf(src.url);
+        const redirect = /vertexaisearch|googleusercontent/.test(host); // Gemini links go through Google; their title is the real domain
+        const site = redirect ? src.title || host : host;
+        const fav = redirect ? (/^[\w.-]+\.[a-z]{2,}$/i.test(src.title || "") ? "page-icon:https://" + src.title : "") : "page-icon:" + src.url;
+        const card = h("div", { className: "dia-citecard", onclick: () => openLink(src.url) },
+          h("div", { className: "dia-citecard-site" }, ...(fav ? [h("img", { src: fav, onerror: (e) => e.target.remove() })] : []), h("span", { textContent: site })),
+          ...(src.title && !redirect ? [h("div", { className: "dia-citecard-title", textContent: src.title })] : []),
+          ...(src.snippet ? [h("div", { className: "dia-citecard-snip", textContent: src.snippet })] : []));
+        card.addEventListener("mouseenter", () => clearTimeout(citeTimer));
+        card.addEventListener("mouseleave", () => { citeTimer = setTimeout(() => hideCite(), 160); });
+        panel.append(card);
+        const pr = panel.getBoundingClientRect(), ar = el.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight;
+        const left = Math.max(10, Math.min(pr.width - cw - 10, ar.left - pr.left + ar.width / 2 - cw / 2));
+        let top = ar.top - pr.top - ch - 8;
+        const below = top < 56;
+        if (below) top = ar.bottom - pr.top + 8;
+        card.style.left = left + "px"; card.style.top = top + "px";
+        card.style.transformOrigin = `${ar.left - pr.left + ar.width / 2 - left}px ${below ? "0" : "100%"}`;
+        citeCard = card;
+      }, 260);
+    });
+    el.addEventListener("mouseleave", () => { clearTimeout(citeTimer); citeTimer = setTimeout(() => hideCite(), 160); });
+    return el;
+  }
   const copyText = (t) => {
     try { Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(t); } catch {}
   };
@@ -1767,6 +1882,72 @@
     });
   }
 
+  // ---------- AFM Server, started in the background when it isn't running (Mac only) ----------
+  // Apple's on-device model can only be reached through AFM Server, a separate Mac app (a Sine mod can't contain native code). So
+  // instead of failing with "Couldn't reach Apple Intelligence" when it's closed, the mod opens it hidden and in the background
+  // (open -g -j: not brought to the front, no window) and waits until its health check answers. Only the app called afm-server
+  // (or AFM Server) installed on this Mac is opened, nothing else, and only for a server on this machine. Off with the
+  // "Start AFM Server automatically" setting.
+  const afmAutostart = () => bool("afmautostart", true);
+  const afmIsLocalHere = () => /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(builtinModel().base);
+  const afmHealthUrl = () => builtinModel().base.replace(/\/v1\/?$/, "").replace(/\/+$/, "") + "/debug/health";
+  let afmOkAt = 0, afmStarting = null;
+  async function afmHealthy(ms = 1500) {
+    try {
+      const key = builtinModel().key;
+      const txt = await Promise.race([httpGet(afmHealthUrl(), key ? { authorization: `Bearer ${key}`, "x-api-key": key } : {}), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+      const ok = /"status"\s*:\s*"ok"/i.test(txt) || /\bok\b/i.test(txt);
+      if (ok) afmOkAt = Date.now();
+      return ok;
+    } catch { return false; }
+  }
+  async function launchAfm() {
+    // LaunchServices finds the app wherever it is installed; -g keeps it in the background, -j launches it hidden
+    try {
+      const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+      for (const name of ["afm-server", "AFM Server"]) {
+        const proc = await Subprocess.call({ command: "/usr/bin/open", arguments: ["-g", "-j", "-a", name], stderr: "pipe" });
+        const { exitCode } = await proc.wait();
+        if (exitCode === 0) return true;
+      }
+    } catch (e) { console.warn("[dia-sidebar] couldn't start AFM Server with open(1)", e); }
+    // fallback: open the app bundle directly from the usual places
+    try {
+      for (const dir of ["/Applications", PathUtils.join(Services.dirsvc.get("Home", Ci.nsIFile).path, "Applications")]) {
+        for (const name of ["afm-server.app", "AFM Server.app"]) {
+          const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+          f.initWithPath(PathUtils.join(dir, name));
+          if (f.exists()) { f.launch(); return true; }
+        }
+      }
+    } catch (e) { console.warn("[dia-sidebar] couldn't start AFM Server", e); }
+    return false;
+  }
+  // Makes sure AFM Server is up before Apple Intelligence is used. Resolves to "ok" (already running), "started" (it was started
+  // and is now ready), "missing" (not installed, or it wouldn't start) or "skip" (not applicable). Calls at the same time share one
+  // start, and a recent good health check is trusted for 30 seconds so ordinary messages wait for nothing.
+  let afmLaunching = false;
+  const afmWaiters = new Set(); // "starting" callbacks of everyone waiting on the current check
+  async function ensureAfm(onStarting) {
+    if (!HAS_APPLE || !afmIsLocalHere()) return "skip";
+    if (Date.now() - afmOkAt < 30000) return "ok";
+    if (onStarting) { if (afmLaunching) onStarting(); else afmWaiters.add(onStarting); }
+    // one check-and-start at a time: everyone who asks meanwhile waits for the same answer (and nothing is launched twice)
+    afmStarting ||= (async () => {
+      if (await afmHealthy()) return "ok";
+      if (!afmAutostart()) return "skip";
+      afmLaunching = true;
+      for (const f of afmWaiters) { try { f(); } catch {} }
+      if (!(await launchAfm())) return "missing";
+      for (let waited = 0; waited < 25000; waited += 500) { // the app starts its server and loads the model: usually a few seconds
+        await new Promise((r) => setTimeout(r, 500));
+        if (await afmHealthy(1000)) return "started";
+      }
+      return "missing";
+    })().finally(() => { afmStarting = null; afmLaunching = false; afmWaiters.clear(); });
+    return afmStarting;
+  }
+
   async function* sseEvents(chunkIter) {
     let buf = "";
     for await (const c of chunkIter) {
@@ -2521,6 +2702,37 @@
     return { wants: textWants || urls.length > 0, textWants, urls, ord };
   }
 
+  // ----- is this message about the page? -----
+  // The page you're on stays attached after you send, and is re-read for each follow-up. A message that is plainly about something
+  // else ("what's the capital of France?") is answered without it, so it doesn't crowd the small model's window or steer the
+  // answer. It errs hard towards keeping the page: it is left out only when nothing in the message points at it (no "this"/"it",
+  // no page words like "the article", no page task like summarise or hint) AND none of the message's real words appear anywhere
+  // on the page. A follow-up to a message that already left the page out ("and Germany?") stays off the page too.
+  // Returns { about: boolean, why: string }.
+  const PAGE_NOUN = /\b(?:the|this|that) (?:page|article|post|video|site|website|author|writer|story|piece|thread|comments?|tweet|game|puzzle|board|chart|graph|table|list|recipe|product|review|paper|study|report|doc(?:ument)?|email|section|paragraph|link|image|picture|photo|tab|text|transcript|episode|podcast|track|song|listing|item|deal|offer|thing)s?\b|\b(?:on|in|from) (?:here|the screen|screen)\b/i;
+  const PAGE_TASK = /\b(?:summari[sz]e|summary|tl;?dr|translate|proofread|fact-?check|key (?:points|takeaways|moments)|main points|takeaways|hint|clue|solve|spoiler|what does (?:it|this|that) (?:mean|say))\b/i;
+  const PRONOUN = /\b(?:this|that|these|those|it|its|it's|here|they|them|their|theirs|he|she|his|her|him|hers)\b/i;
+  const EVERYDAY = new Set(("make made making good best better time times year years people person thing things work works working way ways know like want write tell give help using use used does done mean means more much many some other really very just also well even still back after before first last long great little own same right look looking need new old big high different small large next early young important few public bad able " +
+    "today tomorrow yesterday week month day night morning evening world life lot please thanks thank question answer idea example sure kind sort type part place point case fact number group problem " +
+    "another again else similar instead okay yes yeah yep nope cool nice awesome perfect maybe actually basically something anything everything nothing someone anyone go going try trying show say said see").split(" "));
+  function aboutPage(msg, page, prevSkipped) {
+    const t = String(msg || "").replace(/[’‘]/g, "'");
+    if (!page || page.none || !page.text) return { about: true, why: "no page" };
+    if (PAGE_NOUN.test(t) || PAGE_TASK.test(t) || ABOUT_PAGE.test(t)) return { about: true, why: "points at the page" };
+    if (linkIntent(t).wants) return { about: true, why: "asks about links" };
+    const terms = [...new Set(ftokens(t))].filter((w) => !QGENERIC.has(w) && !EVERYDAY.has(w) && !/^\d{1,2}$/.test(w));
+    const hay = " " + String(page.title || "").toLowerCase() + " " + String(page.text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ") + " ";
+    const stem = (w) => w.replace(/(?:ing|ed|es|s)$/, "");
+    const hit = terms.find((w) => hay.includes(" " + w) || (stem(w).length >= 4 && hay.includes(" " + stem(w))));
+    if (hit) return { about: true, why: `mentions “${hit}”, which is on the page` }; // a word from the page wins, whatever came before
+    const words = (t.match(/[\p{L}\p{N}']+/gu) || []).length;
+    const tooShort = !terms.length || (terms.length === 1 && words < 3);
+    if (prevSkipped && (PRONOUN.test(t) || tooShort)) return { about: false, why: "carries on from a message that wasn't about the page" };
+    if (PRONOUN.test(t)) return { about: true, why: "says this/it" };
+    if (tooShort) return { about: true, why: "too short to tell" };
+    return { about: false, why: "none of its words are on the page" };
+  }
+
   // relevance of every link to a request, from its text, the words around it, its heading and its address
   function rankLinks(links, query) {
     const q = new Set(ltokens(query));
@@ -2788,6 +3000,7 @@
       : (r.text || r.snippet || "").slice(0, cap))).join("\n\n") +
     "\n\nUse these results for facts beyond the page. Cite sources inline as [1], [2] right after the claims they support, and never cite a source that isn't listed. Copy numbers, names and dates exactly as written. " +
     "If the sources disagree, say so and say which source says what; for anything latest or current, go with the most recent date and mention when it was published. " +
+    "When asked when something will happen (a release, a launch, an update shipping) and the sources only give a related date (a beta, an announcement, a rumour), say what that date is and say plainly that the actual date isn't given. " +
     "If a page could not be opened, say so instead of guessing what it contains. If these results don't actually answer the question, say what is missing and suggest a more specific follow-up instead of guessing.";
   // ----- higher effort on the small on-device model -----
   // Its 4,096-token window can't hold a long page, so High reads the whole page in parts and keeps notes that matter
@@ -3049,19 +3262,24 @@
   // The two structured replies the small model gives. Guided generation fills the fields, so nothing has to be fished out of prose.
   const tool = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
   const QUERY_TOOL = tool("submit_search_query", "Hand over the web search query you wrote.", {
-    say: { type: "string", description: "One short, casual first-person sentence (max 25 words) about what the page already tells the user, if anything, and that you're looking further." },
+    say: { type: "string", description: "One short, casual first-person sentence (max 25 words), spoken to the user as \"you\" (e.g. \"The tweet doesn't say when it ships, so let me look that up.\"); never describe the user, or the page's author, in the third person, about what the page already tells them, if anything, and that you're looking further." },
     query: { type: "string", description: "The web search query: 3 to 9 specific words, real names instead of it/this/that." },
     alt: { type: "string", description: "Optional second query for another part of the question or another angle. Empty if not needed." },
   }, ["say", "query"]);
   const ROUTE_TOOL = tool("choose_next_step", "Say what to do next to answer the user's latest message.", {
     action: { type: "string", description: "Exactly one of: none (the page is enough), search (search the web), links (open links from the numbered list)." },
-    say: { type: "string", description: "One short, casual first-person sentence (max 25 words) about what the page does or doesn't tell them and that you're looking further. Empty when action is none." },
+    say: { type: "string", description: "One short, casual first-person sentence (max 25 words), spoken to the user as \"you\" (e.g. \"The tweet doesn't say when it ships, so let me look that up.\"); never describe the user, or the page's author, in the third person, about what the page does or doesn't tell them and that you're looking further. Empty when action is none." },
     query: { type: "string", description: "The web search query when action is search, otherwise empty." },
     alt: { type: "string", description: "Optional second search query, otherwise empty." },
     links: { type: "string", description: "Up to 3 comma-separated numbers from the link list when action is links, otherwise empty." },
   }, ["action"]);
   const TOOL_HINT = (name) => ` If you can call tools, give your reply by calling ${name} with these fields instead of writing the lines.`;
-  const cleanSay = (t) => String(t || "").trim().replace(/^["“]+|["”]+$/g, "").replace(/\s+(?:SEARCH|LINKS|ALT):.*$/i, "").slice(0, 220);
+  // the sentence said before looking something up. The small model sometimes narrates instead ("ldt is talking about macOS and
+  // wants the release date"): a sentence that never says I/me/let me/you is dropped, and the plain default is used instead.
+  const cleanSay = (t) => {
+    const s = String(t || "").trim().replace(/^["“]+|["”]+$/g, "").replace(/\s+(?:SEARCH|LINKS|ALT):.*$/i, "").slice(0, 220);
+    return /\b(?:i|i'm|i'll|i've|me|my|let me|let's|you|your|you're)\b/i.test(s.replace(/[’‘]/g, "'")) && !/\b(?:the user|user wants|user is asking|wants to know)\b/i.test(s) ? s : "";
+  };
   // Writes the web search query from the whole conversation (earlier questions, the answers given, the page), not from the last
   // message alone. Returns { query, alt, say } or null when the model gave nothing usable. With the globe on this is the only
   // routing call (the old separate "should I search?" call was always answered yes there, so it only added a round trip).
@@ -3143,8 +3361,8 @@
   };
 
   // seek is an optional (seconds) => void; when given, [mm:ss] / mm:ss become clickable jump links
-  const citeEl = (src, n) => h("a", { className: "dia-cite", href: "#", textContent: String(n), title: (src.title ? src.title + "\n" : "") + src.url,
-    onclick: (e) => { e.preventDefault(); e.stopPropagation(); openLink(src.url); } });
+  const citeEl = (src, n) => citeHover(h("a", { className: "dia-cite", href: "#", textContent: String(n),
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); hideCite(true); openLink(src.url); } }), src);
   // cites: numbered web sources so a bare [1] becomes a clickable chip
   const inline = (s, seek, cites) =>
     s.split(INLINE_RE).filter(Boolean).flatMap((t) => {
@@ -3175,11 +3393,22 @@
       return out;
     });
 
-  const copyBtn = (getText, label = "Copy") =>
-    h("button", {
-      className: "dia-mini", textContent: label, title: "Copy",
-      onclick: (e) => { copyText(getText()); const b = e.currentTarget; b.textContent = "Copied"; setTimeout(() => (b.textContent = label), 1200); },
-    });
+  // the icon turns into a tick for a moment, so you can see it worked
+  const copyBtn = (getText, label = "Copy") => {
+    const txt = h("span", { textContent: label });
+    const b = h("button", {
+      className: "dia-mini dia-copybtn", title: "Copy",
+      onclick: () => {
+        copyText(getText());
+        clearTimeout(b._t);
+        b.classList.add("dia-copied");
+        b.replaceChildren(icon("check"), h("span", { textContent: "Copied" }));
+        if (motionOK()) b.firstChild.animate([{ transform: "scale(0.4)", opacity: 0 }, { transform: "scale(1.2)", opacity: 1, offset: 0.6 }, { transform: "none", opacity: 1 }], { duration: 320, easing: EASE });
+        b._t = setTimeout(() => { b.classList.remove("dia-copied"); b.replaceChildren(icon("copy"), txt); }, 1400);
+      },
+    }, icon("copy"), txt);
+    return b;
+  };
 
   const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
   const splitRow = (ln) => ln.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
@@ -3322,13 +3551,20 @@
       const favs = s.favs.slice(0, 3);
       const key = dots ? "dots" : (s.pillText || s.label) + "|" + favs.join("|") + "|" + (s.ico || "");
       if (key === pillKey) return;
+      const first = !pillKey; // the pill just appeared: it pops in; after that only its words change, with a crossfade
       pillKey = key;
-      pill.classList.remove("dia-pill-pop"); void pill.offsetWidth; pill.classList.add("dia-pill-pop");
-      if (dots) pill.replaceChildren(h("span", { className: "dia-pill-text", textContent: "Thinking" }), pillTime); // the one indicator: pulsing text
+      const w0 = first ? 0 : pill.getBoundingClientRect().width;
+      if (first) { pill.classList.remove("dia-pill-pop"); void pill.offsetWidth; pill.classList.add("dia-pill-pop"); }
+      const words = h("span", { className: "dia-pill-text" + (first ? "" : " dia-swap-in"), textContent: dots ? "Thinking" : s.pillText || s.label }); // the one indicator: pulsing text
+      if (dots) pill.replaceChildren(words, pillTime);
       else pill.replaceChildren(
         favs.length ? h("span", { className: "dia-favs" }, ...favs.map((u) => h("img", { src: u, onerror: (e) => e.target.remove() })))
           : h("span", { className: "dia-pill-ico" }, icon(s.ico || "search")),
-        h("span", { className: "dia-pill-text", textContent: s.pillText || s.label }), pillTime);
+        words, pillTime);
+      if (!first && w0 && motionOK()) { // the pill eases to its new width instead of jumping
+        const w1 = pill.getBoundingClientRect().width;
+        if (Math.abs(w1 - w0) > 1) pill.animate([{ width: w0 + "px" }, { width: w1 + "px" }], { duration: 280, easing: EASE });
+      }
     };
     // the muted line: what has been done so far
     const refresh = () => {
@@ -3483,17 +3719,67 @@
     return dock;
   }
 
+  // Opening and closing (the shortcut, the button, the close button) animate the dock's width, so the page eases narrower and wider
+  // the way Dia's does, while the chat slides in or out at its full width (clipped, never squeezed). Switching tabs stays instant.
+  let animateDock = false, dockAnim = null, lastPanel = null;
+  const dockMarginProp = () => (dock.dataset.side === "left" ? "marginInlineEnd" : "marginInlineStart");
+  function endDockAnim() {
+    if (!dockAnim) return;
+    const a = dockAnim; dockAnim = null;
+    a.anims.forEach((x) => { try { x.cancel(); } catch {} });
+    a.ghost?.remove();
+    dock.classList.remove("dia-dock-anim");
+  }
+  function animateDockIn() {
+    endDockAnim();
+    const w = dockWidth(), m = getComputedStyle(dock)[dockMarginProp()], dir = dock.dataset.side === "left" ? -1 : 1;
+    dock.classList.add("dia-dock-anim");
+    const anims = [
+      dock.animate([{ width: "0px", flexBasis: "0px", [dockMarginProp()]: "0px" }, { width: w + "px", flexBasis: w + "px", [dockMarginProp()]: m }], { duration: 340, easing: EASE }),
+      panelsEl.animate([{ transform: `translateX(${dir * 28}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 340, easing: EASE }),
+    ];
+    dockAnim = { anims };
+    anims[0].onfinish = () => { if (dockAnim?.anims === anims) { dockAnim = null; dock.classList.remove("dia-dock-anim"); anims.forEach((x) => x.cancel()); } };
+  }
+  function animateDockOut() {
+    endDockAnim();
+    const w = dock.getBoundingClientRect().width, m = getComputedStyle(dock)[dockMarginProp()], dir = dock.dataset.side === "left" ? -1 : 1;
+    // the chat that was showing has already been hidden or removed, so a still copy of it slides out
+    const ghost = lastPanel?.cloneNode(true);
+    if (ghost) { ghost.hidden = false; ghost.classList.add("dia-ghost"); ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id")); panelsEl.append(ghost); }
+    dock.classList.add("dia-dock-anim");
+    const anims = [
+      dock.animate([{ width: w + "px", flexBasis: w + "px", [dockMarginProp()]: m }, { width: "0px", flexBasis: "0px", [dockMarginProp()]: "0px" }], { duration: 260, easing: EASE, fill: "forwards" }),
+      panelsEl.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${dir * 22}px)`, opacity: 0 }], { duration: 220, easing: "ease-in", fill: "forwards" }),
+    ];
+    dockAnim = { anims, ghost };
+    anims[0].onfinish = () => {
+      if (dockAnim?.anims !== anims) return;
+      if (![...sessions.values()].some((s) => s.visible)) dock.hidden = true;
+      endDockAnim();
+    };
+  }
   // shows/hides the dock and applies the look settings (side, text size, colours, width)
   function updateDock() {
     if (!dock) return;
     syncButton();
-    if (![...sessions.values()].some((s) => s.visible)) { dock.hidden = true; return; }
+    const animate = animateDock && motionOK() && !dock.classList.contains("dia-float");
+    animateDock = false;
+    if (![...sessions.values()].some((s) => s.visible)) {
+      if (!dock.hidden && animate) animateDockOut();
+      else if (!dockAnim?.ghost) { endDockAnim(); dock.hidden = true; }
+      return;
+    }
     mountDock();
     dock.dataset.side = dockSide();
     dock.dataset.accent = pref("accent", "space") === "neutral" ? "neutral" : "space";
     dock.style.setProperty("--dia-w", dockWidth() + "px");
     dock.style.setProperty("--dia-fs", { small: "13px", large: "15.5px" }[pref("textsize", "medium")] || "14px");
+    const wasHidden = dock.hidden || !!dockAnim?.ghost;
     dock.hidden = false;
+    lastPanel = [...panelsEl.children].find((n) => n.classList.contains("dia-panel") && !n.hidden && !n.classList.contains("dia-ghost")) || lastPanel;
+    if (wasHidden && animate) animateDockIn();
+    else if (dockAnim?.ghost) endDockAnim();
   }
 
   // ---------- attachment pills ----------
@@ -3613,6 +3899,7 @@
     let panel, logEl, input, sendBtn, pillsEl, cardsEl, webBtnEl, composerEl, titleEl, modelBtnEl, sheetEl = null, hmenuEl = null, hmenuKind = "";
     let started = false, busy = false, generating = false, stopped = false, closed = false, userHidden = false, wantFocus = false;
     let page = null, convo = [], refs = [], ctrl = null, gen = 0, refSeq = 0, chatId = null, chatTitle = "", pageRefPromoted = false;
+    const pagePills = new WeakMap(); // user message -> its page pill in the log (dimmed when the page was left out)
     let usePage = true, skill = null, formats = [], manage = false, webOn = false; // webOn: the globe button
     let lastAutoKey = ""; // the page that was last summarized automatically
     let queue = [], drainAfter = false, tabSnap = [], lastKey = "";
@@ -3636,11 +3923,20 @@
     const hasNewContent = () => !!(input?.value.trim() || refs.some((r) => !r.pageSource) || skill);
     const nearBottom = () => logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
     const scrollDown = (smooth) => logEl?.scrollTo({ top: logEl.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    // grows and shrinks with what you type, easing between heights instead of jumping a line at a time
     const autosize = () => {
       if (!input) return;
+      const h0 = input.getBoundingClientRect().height;
+      input.style.transition = "none";
       input.style.height = "auto";
       const sh = input.scrollHeight;
-      input.style.height = sh > 0 ? Math.min(sh, 140) + "px" : "";
+      if (!(sh > 0)) { input.style.height = ""; return; }
+      const target = Math.min(sh, 140);
+      if (!h0 || Math.abs(target - h0) < 1 || !motionOK()) { input.style.height = target + "px"; return; }
+      input.style.height = h0 + "px";
+      void input.offsetHeight;
+      input.style.transition = `height 0.2s ${EASE}`;
+      input.style.height = target + "px";
     };
     let lastSendMode = "";
     function updateSend() {
@@ -4283,7 +4579,7 @@
       const fm = (m.formats || []).map((id) => FORMATS.find((f) => f.id === id)?.prompt).filter(Boolean);
       if (fm.length) t += "\n\n" + fm.join(" ");
       for (const r of m.refs || []) {
-        if (r.kind === "image" || sendsRaw(r) || r.loading) continue;
+        if (r.kind === "image" || sendsRaw(r) || r.loading || (r.pageSource && m.pageSkipped)) continue;
         const cap = r.kind === "file" ? (apple ? 3000 : 20000) : r.pageSource ? (apple ? pageCap : 16000) : apple ? 2000 : 8000;
         // the page you're on (re-read just before this message) keeps its on-screen state and the passages about the question
         const body = r.pageSource ? fitPage(r.text, cap, m.content) : (r.text || "").slice(0, cap);
@@ -4314,7 +4610,7 @@
         ctx = ctx.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/gm, "").replace(/ \(each line is prefixed with its \[mm:ss\] timestamp\)/, "");
       }
       const apple = provider() === "apple";
-      const pageOn = !!(page && !page.none && (includePage || (lastU?.refs || []).some((r) => r.pageSource)));
+      const pageOn = !!(page && !page.none && !lastU?.pageSkipped && (includePage || (lastU?.refs || []).some((r) => r.pageSource)));
       // a game board on the page, worked out in code (letters placed, ruled out, still possible)
       const game = !resuming && pageOn ? gameHints(page.text) : "";
       const gameNote = game ? `(${game})` : "";
@@ -4385,7 +4681,12 @@
     function userMsg(entry, pageAtt) {
       const chips = [];
       if (pageAtt) chips.push(pill({ label: pageAtt.label, image: pageAtt.image, ico: "page", tip: pageAtt.url }));
-      for (const r of entry.refs || []) chips.push(pill(refMeta(r)));
+      for (const r of entry.refs || []) {
+        const skipped = r.pageSource && entry.pageSkipped;
+        const el = pill(skipped ? { ...refMeta(r), tip: "Left out of this message: it doesn't look like it's about this page" } : refMeta(r), null, skipped ? "dia-skipped" : "");
+        if (r.pageSource) pagePills.set(entry, el);
+        chips.push(el);
+      }
       const imgs = (entry.refs || []).filter((r) => r.kind === "image" && r.dataUrl).map((r) => h("img", { className: "dia-sentimg", src: r.dataUrl, title: r.label }));
       const bubble = h("div", { className: "dia-ubub", textContent: entry.label || entry.content });
       const block = h("div", { className: "dia-msg dia-ug" },
@@ -4440,14 +4741,15 @@
         const redirect = /vertexaisearch|googleusercontent/.test(host); // Gemini links go through Google; its title is the real domain
         const label = redirect ? s.title || host : host || s.title;
         const fav = redirect ? (/^[\w.-]+\.[a-z]{2,}$/i.test(s.title || "") ? "page-icon:https://" + s.title : "") : "page-icon:" + s.url;
-        row.append(h("a", { className: "dia-src", href: "#", title: `${s.title || ""}\n${s.url}`, onclick: (e) => { e.preventDefault(); openLink(s.url); } },
+        row.append(citeHover(h("a", { className: "dia-src", href: "#", style: `animation-delay: ${60 + i * 45}ms`, onclick: (e) => { e.preventDefault(); hideCite(true); openLink(s.url); } },
           ...(m.numbered ? [h("b", { textContent: String(i + 1) })] : []),
           ...(fav ? [h("img", { className: "dia-fav", src: fav, onerror: (e) => e.target.remove() })] : []),
-          h("span", { textContent: label })));
+          h("span", { textContent: label })), s));
       });
       if (src.length > 6) row.append(h("span", { className: "dia-searched", textContent: `+${src.length - 6}` }));
       return row;
     }
+    const previewLine = (r) => String(r.snippet || r.desc || (r.failed ? "" : r.text) || "").replace(/\s+/g, " ").trim().slice(0, 170);
     const seekFn = () => (page?.youtube && ytId(page.url) === ytId(srcUrl() || "") ? (s) => seekVideo(src.linkedBrowser, s) : null);
     function actionsRow(block, partial) {
       const mini = (ico, label, fn) => h("button", { className: "dia-mini", title: label, onclick: fn }, icon(ico), label);
@@ -4580,7 +4882,7 @@
         if (!thinkEl) {
           thinkT0 = Date.now();
           thinkBody = h("div", { className: "dia-think-body" });
-          thinkEl = h("details", { className: "dia-think dia-live", open: true }, h("summary", {}, icon("chev"), h("span", { textContent: "Thinking…" })), thinkBody);
+          thinkEl = smoothDetails(h("details", { className: "dia-think dia-live", open: true }, h("summary", {}, icon("chev"), h("span", { textContent: "Thinking…" })), thinkBody));
           block.insertBefore(thinkEl, answerEl);
         }
         flow.dropQuiet();
@@ -4591,7 +4893,7 @@
       const endThink = () => {
         if (!thinkEl || !thinkEl.classList.contains("dia-live")) return;
         thinkEl.classList.remove("dia-live");
-        thinkEl.open = false;
+        setDetails(thinkEl, false);
         thinkEl.querySelector("summary span").textContent = `Thought for ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
       };
       // Text appears as it arrives, a few words at a time, each new slice easing in. A slice never ends inside a word or
@@ -4667,7 +4969,25 @@
         if (actions) { const card = actionCard(actions); if (card) block.append(card); }
       };
       if (prior) renderMd(answerEl, view(acc), seek, Infinity, cites);
+      const askedNow = [...convo].reverse().find((m) => m.role === "user");
+      if (!prior && askedNow?.pageSkipped && !block.querySelector(".dia-pagenote")) {
+        block.insertBefore(h("div", { className: "dia-note dia-pagenote" },
+          h("span", { textContent: "Answered without the page, since this doesn't look like it's about it. " }),
+          h("button", { className: "dia-linkbtn", textContent: "Use the page", title: "Answer this again with the page included", onclick: () => {
+            if (busy) return;
+            askedNow.pageSkipped = false; askedNow.pageWhy = "";
+            pagePills.get(askedNow)?.classList.remove("dia-skipped");
+            regenerate();
+          } })), answerEl);
+      }
       try {
+        if (provider() === "apple") {
+          let st = null;
+          const r = await ensureAfm(() => { st = flow.begin("Starting Apple Intelligence", { kind: "misc", done: "Started Apple Intelligence" }); });
+          if (r === "started") st?.done(); else st?.drop();
+          if (r === "missing") block.insertBefore(h("div", { className: "dia-note", textContent: "AFM Server isn't running and couldn't be started. Install it from github.com/Techopolis/afm-server/releases, or open it yourself." }), answerEl);
+          if (signal.aborted) throw Object.assign(new Error("Aborted"), { name: "AbortError" });
+        }
         if (!llmReady()) {
           flow.dropQuiet();
           acc = extractive(page?.text || "") || "Couldn't find enough text on this page to summarize.";
@@ -4681,11 +5001,11 @@
           const askText = lastU?.label || lastU?.content || "";
           const canWeb = !!lastU?.web; // the globe is on for this message
           const firstU = convo.find((m) => m.role === "user");
-          const searchPage = (lastU === firstU && lastU?.pageContext === false) ? null : page;
+          const searchPage = (lastU === firstU && lastU?.pageContext === false) || lastU?.pageSkipped ? null : page;
           const sameUrl = (a, b) => a.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase() === b.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase();
           // Pages change while you use them (a game board, a form, a live score), so a follow-up re-reads the tab first instead of
           // answering from what it looked like at the first message.
-          if (!prior && page && !page.none && !page.youtube && lastU !== firstU && (lastU?.refs || []).some((r) => r.pageSource) && page.url && srcUrl() && sameUrl(srcUrl(), page.url)) {
+          if (!prior && page && !page.none && !page.youtube && lastU !== firstU && !lastU?.pageSkipped && (lastU?.refs || []).some((r) => r.pageSource) && page.url && srcUrl() && sameUrl(srcUrl(), page.url)) {
             const rs = flow.begin("Reading the page again", { kind: "read", ico: "clip", done: "Read the page again" });
             try {
               const fresh = await getPageText(src.linkedBrowser);
@@ -4754,7 +5074,7 @@
                 const from = searchPage?.title || "the current page";
                 if (ok || !canWeb) {
                   webCtx = { text: webBlock("from " + from, results, cap, true), sources: sourceTexts(results) };
-                  searchInfo = { query: "Links from " + from, sources: results.map((r) => ({ title: r.title, url: r.url })) };
+                  searchInfo = { query: "Links from " + from, sources: results.map((r) => ({ title: r.title, url: r.url, snippet: previewLine(r) })) };
                   cites = searchInfo.sources;
                 } else { // none of the links would open (paywall, sign-in, app-only page) and the globe is on: search instead
                   const c = await composeQuery(convo, searchPage, signal).catch((e) => { if (signal.aborted) throw e; return null; });
@@ -4801,7 +5121,7 @@
                 if (apple && effort() >= 2) await noteSources(used, askText, signal, s2);
                 s2.done(`Read ${used.filter((r) => r.evidence).length} results`);
                 webCtx = { text: webBlock(found.queries.join('" and "'), used, cap), sources: sourceTexts(used) };
-                searchInfo = { query: found.queries.join(" · "), sources: used.map((r) => ({ title: r.title, url: r.url })) };
+                searchInfo = { query: found.queries.join(" · "), sources: used.map((r) => ({ title: r.title, url: r.url, snippet: previewLine(r) })) };
                 cites = searchInfo.sources;
               }
             } catch (e) {
@@ -5105,6 +5425,14 @@
       const pageAtt = firstMessage && snap.usePage ? pageData() : null;
       started = true;
       const entry = { role: "user", content: snap.q, label: snap.label, refs: snap.refs, formats: snap.formats.map((f) => f.id), manage: snap.manage, web: snap.web, fromSkill: snap.fromSkill, pageContext: firstMessage ? !!snap.usePage : undefined };
+      // a follow-up that plainly isn't about the attached page is answered without it (the card stays attached for the next one).
+      // Skills, selected text and the first message (which has its own page switch) always keep the page.
+      if (!firstMessage && page && !page.none && snap.refs.some((r) => r.pageSource) && !snap.fromSkill && !snap.refs.some((r) => r.kind === "text")) {
+        const prevU = [...convo].reverse().find((m) => m.role === "user");
+        const d = aboutPage(snap.label || snap.q, page, !!prevU?.pageSkipped);
+        if (!d.about) { entry.pageSkipped = true; entry.pageWhy = d.why; }
+        console.log("[dia-sidebar] page relevance:", d.about ? "kept" : "left out", "—", d.why);
+      }
       logEl.append(userMsg(entry, pageAtt));
       if (!chatTitle) { chatTitle = snap.label.slice(0, 60); updateTitle(); }
       if (snap.manage) tabSnap = snapshotTabs();
@@ -5136,7 +5464,19 @@
           : { role: "assistant", content: m.content, sources: m.sources, queries: m.queries, numbered: m.numbered }),
       });
     }
-    function loadChat(c) {
+    // the old conversation fades out and the new one fades in, as one piece (its messages don't each animate in again)
+    function swapLog(fill) {
+      hideCite(true);
+      if (!motionOK() || !logEl?.isConnected) { fill(); return; }
+      logEl.getAnimations?.().forEach((a) => a.cancel());
+      logEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "ease-out", fill: "forwards" }).onfinish = () => {
+        fill();
+        const fade = logEl.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: EASE });
+        fade.onfinish = () => logEl.getAnimations?.().forEach((a) => a.cancel());
+      };
+    }
+    function loadChat(c) { swapLog(() => loadChatNow(c)); }
+    function loadChatNow(c) {
       newChat(false);
       logEl.replaceChildren();
       chatId = c.id; chatTitle = c.title || "Chat"; updateTitle();
@@ -5150,8 +5490,8 @@
       started = true;
       const seek = page.youtube && ytId(page.url) === ytId(srcUrl() || "") ? (s) => seekVideo(src.linkedBrowser, s) : null;
       for (const m of convo) {
-        if (m.role === "user") { logEl.append(userMsg(m, null)); continue; }
-        const block = h("div", { className: "dia-msg dia-ai" }, h("div", { className: "dia-answer" }));
+        if (m.role === "user") { const u = userMsg(m, null); u.classList.add("dia-noanim"); logEl.append(u); continue; }
+        const block = h("div", { className: "dia-msg dia-ai dia-noanim" }, h("div", { className: "dia-answer" }));
         renderMd(block.firstChild, extractActions(m.content).text, seek, Infinity, citesOf(m));
         blockEntry.set(block, m);
         const srow = sourcesRow(m);
@@ -5255,7 +5595,29 @@
 
     // ----- conversation lifecycle -----
     // Dia shows nothing in an empty chat: no greeting, no suggestions. Skills live behind / and the header menu.
-    function renderEmpty() {}
+    // An empty chat shows a few things to ask, picked for the page: summaries on articles, key moments on videos, a hint on a game.
+    const GAME_URL = /(?:nytimes\.com\/(?:games|crosswords|puzzles)\/)|\b(?:wordle|connections|spelling-?bee|strands|crossword|sudoku|letter-?boxed|quordle|nerdle|worldle|framed|minesweeper|chess)\b/i;
+    function renderEmpty() {
+      if (!logEl || started || logEl.querySelector(".dia-msg")) return;
+      logEl.querySelector(".dia-empty")?.remove();
+      const url = srcUrl();
+      if (!url) return;
+      const vid = isVid(), game = !vid && GAME_URL.test(url);
+      const sk = (id, list = SKILLS) => list.find((x) => x.id === id);
+      const items = vid ? [sk("yt-summarize", YT_SKILLS), sk("yt-moments", YT_SKILLS), sk("yt-tldr", YT_SKILLS)].map((x) => ({ label: x.name, run: () => runSkill(x) }))
+        : game ? [
+          { label: "Give me a hint", run: () => submit({ text: "Give me a hint for this puzzle, without telling me the answer.", label: "Give me a hint" }) },
+          { label: "How am I doing?", run: () => submit({ text: "Look at the board and tell me how I'm doing on this puzzle so far, without giving away the answer.", label: "How am I doing?" }) },
+          { label: "Explain the rules", run: () => submit({ text: "Explain the rules of this game briefly.", label: "Explain the rules" }) },
+        ]
+        : [sk("summarize"), sk("takeaways"), sk("simple")].map((x) => ({ label: x.name, run: () => runSkill(x) }));
+      for (const c of store.skills().slice(0, 2)) items.push({ label: c.name, run: () => runSkill({ ...c, custom: true }) });
+      const title = vid ? "Ask about this video" : game ? "Stuck on the puzzle?" : "Ask about this page";
+      logEl.append(h("div", { className: "dia-empty" },
+        h("div", { className: "dia-empty-title", textContent: title }),
+        h("div", { className: "dia-suggest" }, ...items.map((it, i) =>
+          h("button", { className: "dia-sugg", type: "button", style: `animation-delay: ${90 + i * 55}ms`, onclick: () => { if (!busy) it.run(); } }, icon("spark"), h("span", { textContent: it.label }))))));
+    }
 
     // The header buttons open small dropdowns: the layout button (History, Skills) and the model picker (models + the
     // effort slider). History, Skills, the model manager and the setup guide open as full-size sheets (they have lists to scroll).
@@ -5324,7 +5686,7 @@
         menuChoice("plus", "Add or manage models…", "Gemini, Ollama, LM Studio, OpenRouter…", () => openModels()));
     }
     // the model applies to the next message; it is shared by every chat and window
-    function pickModel(m) { setPref("activemodel", m.id); refreshModel(); focusInput(); }
+    function pickModel(m) { setPref("activemodel", m.id); refreshModel(); focusInput(); if (provider() === "apple") ensureAfm(); }
     function refreshModel() {
       if (!modelBtnEl) return;
       const m = activeModel();
@@ -5652,7 +6014,7 @@
       modelBtnEl = h("button", { className: "dia-modelbtn", onclick: (e) => { e.stopPropagation(); openModelMenu(); } }, h("span", { className: "dia-modelname" }), icon("chev"));
       const head = h("div", { className: "dia-head" },
         h("div", { className: "dia-head-left" },
-          h("button", { className: "dia-icon dia-new", title: "New chat", onclick: () => newChat() }, icon("new")),
+          h("button", { className: "dia-icon dia-new", title: "New chat", onclick: () => swapLog(() => newChat()) }, icon("new")),
           modelBtnEl),
         h("div", { className: "dia-head-right" },
           h("button", { className: "dia-icon dia-layout", title: "Chat history and Skills", onclick: (e) => { e.stopPropagation(); openHeaderMenu(); } }, icon("sidebar"), icon("chevs")),
@@ -5695,7 +6057,14 @@
       composerEl = h("div", { className: "dia-composer" }, cardsEl, pillsEl, input,
         h("div", { className: "dia-row" }, h("div", { className: "dia-row-left" }, addBtn, tabsBtn, webBtnEl), h("div", { className: "dia-row-right" }, camBtn, sendBtn)));
       const dropzone = h("div", { className: "dia-dropzone" }, icon("drop"), h("span", { textContent: "Drop to add as context" }), h("small", { textContent: "Files, tabs or tab groups" }));
-      panel = h("div", { className: "dia-panel", hidden: true }, head, logEl, h("div", { className: "dia-foot" }, composerEl), dropzone);
+      // scrolled up while there's more below (an answer still being written, say): a small arrow brings you back down
+      const jumpBtn = h("button", { className: "dia-jump", type: "button", title: "Jump to latest", onclick: () => scrollDown(true) }, icon("chev"));
+      let jumpRaf = 0;
+      const updateJump = () => { jumpRaf = 0; jumpBtn.classList.toggle("dia-show", logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight > 160); };
+      const queueJump = () => { if (!jumpRaf) jumpRaf = requestAnimationFrame(updateJump); };
+      logEl.addEventListener("scroll", () => { queueJump(); hideCite(true); }, { passive: true });
+      try { new MutationObserver(queueJump).observe(logEl, { childList: true, subtree: true, characterData: true }); } catch {}
+      panel = h("div", { className: "dia-panel", hidden: true }, head, logEl, h("div", { className: "dia-foot" }, jumpBtn, composerEl), dropzone);
       // drag files, tabs (from the tab strip or Zen's sidebar) or whole tab groups onto the sidebar
       const over = (e) => {
         if (!isDroppable(e)) return;
@@ -5728,6 +6097,7 @@
     // open an empty chat; the page is attached as a pill, nothing is read or sent until you ask
     function open() {
       if (!panel) build();
+      if (provider() === "apple") ensureAfm(); // start AFM Server in the background now, so it's ready by the time you've typed
       newChat(false);
       lastKey = srcKey();
       lastAutoKey = lastKey; // this page is handled just below (open), so the navigation hook leaves it alone
@@ -5753,12 +6123,14 @@
       if (want && was) { autosize(); if (wantFocus) focusInput(); }
       updateDock();
     }
-    function dismiss() { userHidden = true; closePop(); closePicker(); closeHMenu(); sync(); }
-    function restore() { userHidden = false; sync(); focusInput(); }
+    function dismiss() { userHidden = true; animateDock = true; hideCite(true); closePop(); closePicker(); closeHMenu(); sync(); animateDock = false; }
+    function restore() { userHidden = false; animateDock = true; sync(); animateDock = false; focusInput(); }
 
     function close(immediate) {
       if (closed) return;
       closed = true;
+      if (!immediate) animateDock = true;
+      hideCite(true);
       gen++;
       ctrl?.abort();
       closePop(); closePicker();
@@ -5767,6 +6139,7 @@
       sessions.delete(src);
       panel?.remove();
       updateDock();
+      animateDock = false;
     }
 
     self = {
@@ -5803,6 +6176,7 @@
   }
   function toggle() {
     if (stale()) return; // an older copy — the newest one handles the shortcut
+    animateDock = true; // opening or closing on purpose: the page eases instead of snapping
     try {
       const tab = gBrowser.selectedTab;
       const s = sessions.get(tab) || current();
@@ -5811,6 +6185,7 @@
       if (s) return s.restore(); // hidden chats come back as they were
       ensureSession();
     } catch (e) { console.error("[dia-sidebar] couldn't open the sidebar:", e); }
+    finally { animateDock = false; } // only this open/close animates, never a later tab switch
   }
   // "Ask Chat about selection" from the page's context menu
   function askAbout(text) {

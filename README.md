@@ -44,7 +44,7 @@ Apple Intelligence runs on your Mac through **AFM Server**, a small menu bar app
 
 **Keep it working**
 
-- **Leave AFM Server running.** If it's closed, the sidebar says it couldn't reach Apple Intelligence. To start it automatically, add it in System Settings → General → Login Items & Extensions.
+- **You don't need to keep it open.** If AFM Server isn't running when you use Apple Intelligence, the mod starts it hidden in the background and waits for it (you can turn this off under Advanced). The first answer after that takes a few seconds longer while the model loads. To have it running from login instead, add it in System Settings → General → Login Items & Extensions.
 - **Quick test:** in Terminal, `curl http://127.0.0.1:11435/debug/health` should answer with `"status": "ok"`.
 - **Changed the port?** Set the same port in the mod: Settings → Advanced (tick *Show advanced options*) → **AFM Server address**, for example `http://127.0.0.1:12000/v1`.
 - **AFM Server asks for an API key?** Paste it into **AFM Server API key** in the same place. If it doesn't, leave that blank.
@@ -63,7 +63,7 @@ Apple Intelligence runs on your Mac through **AFM Server**, a small menu bar app
 
 | Problem | Likely fix |
 |---|---|
-| "Couldn't reach Apple Intelligence" | Open AFM Server and check the bolt is green, and that the port matches the mod's address. |
+| "Couldn't reach Apple Intelligence" or "couldn't be started" | Check AFM Server is installed in Applications (the mod starts it by itself), the bolt is green, and the port matches the mod's address. |
 | Empty or generic replies | Apple Intelligence isn't on, or is still downloading. Check System Settings. |
 | Port already in use | Change the port in AFM Server's menu bar controls, then update the address in the mod. |
 
