@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.1
+
+- **Fixed the flash just after opening.** The sidebar's old CSS slide-in restarted (from invisible) the moment the newer opening animation finished, so the chat appeared, vanished for a frame and faded in again. That old animation is gone.
+- **Opening starts from its first frame.** It waits until the chat is laid out, instead of jumping a third of the way in while it was still being built. Nothing inside re-blurs its background while it moves.
+- **No black flash when closing.** The page now takes back the space at once, underneath a copy of the chat (with the window's own background) that slides away on top, so Firefox's moment of repainting the page is never seen.
+- **The top blur no longer tints.** It was boosting colour saturation, which turned a navy space into a brighter blue band. It's a plain blur now, the same shade as the rest of the sidebar.
+
 ## 1.7.0
 
 - **The sidebar can suggest a web search.** With the globe off, when a question really needs the web (a release date, a price, today's news, or something the page doesn't cover), a small "Might need the web" line appears under the answer with a **Search the web** button. It searches for that one message only; the globe stays as you left it. It's kept rare: the model has to flag it and there has to be a reason (the answer admits the page doesn't have it, or the question is plainly about something current). It never appears for summaries, translations, rewrites or Skills; at most once every four messages; "Not now" backs it off for eight, twice ends it for that chat; and never once you've turned the globe off yourself in that chat.
