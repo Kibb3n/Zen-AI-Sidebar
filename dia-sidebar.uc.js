@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.5.0";
+  const VERSION = "1.6.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -73,16 +73,16 @@
     "You help a browser assistant decide whether it must look further than the page the user is viewing to answer their latest message. " +
     "Reply with exactly NO when the page excerpt (or general knowledge, rewriting, summarizing, translating, math, coding help) is enough. " +
     "Otherwise reply with two lines. First line: SAY: one short, casual sentence in the first person (max 25 words) spoken to the user as \"you\" (never describing the user or the page's author in the third person) saying what the page does or doesn't tell them about their question and that you're going to look further. " +
-    "If you are not sure what the page says, just say you'll look it up. Second line: SEARCH: followed by one specific web search query (see the rules below), or LINKS: followed by up to 3 comma-separated numbers from the supplied page-link list. " +
+    "If you are not sure what the page says, just say you'll look it up. Second line: SEARCH: followed by one specific web search query (see the rules below), or LINKS: followed by comma-separated numbers from the supplied page-link list (no more than the number allowed). " +
     "Choose LINKS when the user asks about a link embedded in the page and one of the listed links fits. " +
     "Choose a search for news, recent or changing facts, prices, products, people or companies you may not know, facts the page doesn't contain, or when the user asks to look something up online. " + QUERY_RULES + " Never add anything else.";
   const ROUTER_LINKS =
     "You help a browser assistant decide whether it should open links that are embedded in the page the user is viewing, to answer their latest message. You may only use the numbered links in the supplied list: there is no web search. " +
     "Reply with exactly NO when the page excerpt is enough. Otherwise reply with two lines. First line: SAY: one short, casual sentence in the first person (max 25 words) spoken to the user as \"you\" (never describing the user or the page's author in the third person) saying what the page does or doesn't tell them and that you'll check a link on the page. " +
-    "Second line: LINKS: followed by up to 3 comma-separated numbers from the list (when the user asks to open or read links, pick the most relevant ones). Never add anything else.";
+    "Second line: LINKS: followed by comma-separated numbers from the list, no more than the number allowed (when the user asks to open or read links in general, pick that many). Never add anything else.";
   const ROUTER_FORCED =
     "Act on the user's latest message using the recent chat, the page excerpt and the supplied page-link list. Reply with two lines. First line: SAY: one short, casual first-person sentence (max 25 words) spoken to the user as \"you\" (never describing the user or the page's author in the third person) about what the page already tells them, if anything, and that you're going to look further. " +
-    "Second line: if they ask to search/read/follow links embedded in the current page, LINKS: followed by up to 3 relevant numbers from the list; otherwise SEARCH: followed by the single best web search query (see the rules below). " + QUERY_RULES + " Never add anything else.";
+    "Second line: if they ask to search/read/follow links embedded in the current page, LINKS: followed by the relevant numbers from the list (no more than the number allowed); otherwise SEARCH: followed by the single best web search query (see the rules below). " + QUERY_RULES + " Never add anything else.";
   // @formats: steer the shape of the answer
   const FORMATS = [
     { id: "list", name: "list", hint: "Bulleted list", prompt: "Format the answer as a concise bulleted list." },
@@ -284,78 +284,51 @@
   .dia-think-body { margin-top: 6px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); white-space: pre-wrap; max-height: 180px; overflow-y: auto; scrollbar-width: thin; }
 
   /* ---------- Liquid Glass (macOS Tahoe and later; never Windows or Linux) ----------
-     Apple's material isn't available to web code, so it is built from what CSS has: a blurred, brightened, more saturated view
-     of what's behind; a thin fill tinted with the space colour; a bright rim of light around the edge, strongest at the top; a
-     soft inner glow; and a highlight that follows the pointer. Only the controls that float over content are glass (the message
-     box, header controls, the activity pill, suggestions, menus, previews, the jump button); the chat itself stays solid. */
+     A restrained take: frosted rather than clear, so text over it stays easy to read; a hairline edge that is only a little brighter
+     at the top; soft, short shadows; no moving highlights or springy squeezes. Apple's material isn't available to web code, so
+     it is built from a light blur of what's behind, a mostly opaque fill tinted with the space colour, and that hairline. Only the
+     surfaces that float over the moving chat (the message box, menus, the source preview, the jump button) get the live blur;
+     the rest share the fill. The chat itself stays solid. */
   &.dia-glass {
-    --lg-fill: light-dark(rgba(255, 255, 255, 0.34), rgba(36, 36, 42, 0.34));
-    --lg-fill-strong: light-dark(rgba(250, 250, 252, 0.72), rgba(32, 32, 38, 0.74));
-    --lg-rim: light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.34));
-    --lg-rim-low: light-dark(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.09));
-    --lg-glow: light-dark(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.035));
-    --lg-sheen: light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.11));
-    --lg-shadow: light-dark(0 8px 26px rgba(20, 20, 40, 0.13), 0 10px 30px rgba(0, 0, 0, 0.42));
-    --lg-blur: blur(22px) saturate(190%) brightness(1.05);
+    --lg-fill: light-dark(rgba(252, 252, 254, 0.66), rgba(38, 38, 44, 0.62));
+    --lg-fill-strong: light-dark(rgba(252, 252, 254, 0.86), rgba(34, 34, 40, 0.86));
+    --lg-edge: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.09));
+    --lg-top: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.08));
+    --lg-shadow: light-dark(0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.25)), light-dark(0 4px 14px rgba(20, 20, 40, 0.06), 0 6px 18px rgba(0, 0, 0, 0.28));
+    --lg-blur: blur(12px) saturate(140%);
   }
-  &.dia-glass :is(.dia-flow-pill, .dia-sugg, .dia-modelbtn, .dia-head .dia-icon) { position: relative; } /* the others are already positioned */
-  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-citecard, .dia-modelbtn, .dia-head .dia-icon) {
-    isolation: isolate;
-    background:
-      radial-gradient(140px 90px at var(--gx, 28%) var(--gy, -10%), var(--lg-sheen), transparent 70%),
-      color-mix(in srgb, var(--tint) 8%, var(--lg-fill));
-    -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
-    border: 0.5px solid var(--lg-rim-low);
-    box-shadow: inset 0 1px 0.5px var(--lg-rim), inset 0 -0.5px 0.5px var(--lg-rim-low), inset 0 0 14px var(--lg-glow), var(--lg-shadow);
+  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump) {
+    background: color-mix(in srgb, var(--tint) 4%, var(--lg-fill));
+    border: 0.5px solid var(--lg-edge);
+    box-shadow: inset 0 0.5px 0 var(--lg-top), var(--lg-shadow);
   }
-  /* the rim of light: brightest at the top-left edge, fading round, catching again at the bottom-right */
-  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-citecard, .dia-modelbtn, .dia-head .dia-icon)::after {
-    content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; padding: 1px; pointer-events: none;
-    background: linear-gradient(145deg, var(--lg-rim) 0%, transparent 34%, transparent 66%, var(--lg-rim-low) 100%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  }
-  /* header controls are glass capsules, not bare icons */
-  &.dia-glass .dia-head .dia-icon { width: 32px; height: 32px; border-radius: 50%; color: var(--fg); }
-  &.dia-glass .dia-head .dia-layout { width: auto; border-radius: 999px; padding: 0 8px 0 9px; } /* two icons: a capsule, not a circle */
-  &.dia-glass .dia-modelbtn { color: var(--fg); padding-inline: 12px 9px; border-radius: 999px; }
-  &.dia-glass :is(.dia-head .dia-icon, .dia-modelbtn):hover { background: radial-gradient(140px 90px at var(--gx, 28%) var(--gy, -10%), var(--lg-sheen), transparent 70%), color-mix(in srgb, var(--fg) 10%, var(--lg-fill)); }
-  /* pressing a glass control squeezes it a little, like the real thing */
-  &.dia-glass :is(.dia-sugg, .dia-flow-pill, .dia-head .dia-icon, .dia-modelbtn) { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s; }
-  &.dia-glass :is(.dia-sugg, .dia-flow-pill, .dia-head .dia-icon, .dia-modelbtn):active { transform: scale(0.95); }
-  &.dia-glass .dia-jump.dia-show:active { transform: translate(-50%, 0) scale(0.92); }
-  /* the composer is the main glass surface */
-  &.dia-glass .dia-composer { border-radius: 28px; }
-  &.dia-glass .dia-composer .dia-card { background: light-dark(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.07)); box-shadow: inset 0 0.5px 0 var(--lg-rim-low); }
-  /* the send button: tinted glass */
-  &.dia-glass .dia-send { background: radial-gradient(40px 30px at var(--gx, 35%) var(--gy, 0%), rgba(255, 255, 255, 0.45), transparent 70%), color-mix(in srgb, var(--accent) 82%, transparent);
-    -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), inset 0 -1px 1px rgba(0, 0, 0, 0.12), 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent); }
-  /* menus and the preview card hold text, so their glass is thicker */
+  &.dia-glass :is(.dia-composer, .dia-jump) { -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); }
+  &.dia-glass .dia-composer { border-radius: 24px; }
+  &.dia-glass .dia-composer .dia-card { background: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05)); }
+  &.dia-glass :is(.dia-sugg, .dia-flow-pill):hover { background: color-mix(in srgb, var(--fg) 6%, var(--lg-fill)); }
+  /* header: plain icons, as before; the model name sits in a faint capsule */
+  &.dia-glass .dia-modelbtn { color: var(--fg); border-radius: 999px; background: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05)); }
+  &.dia-glass .dia-modelbtn:hover { background: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.09)); }
+  /* menus and the preview card hold text, so they are nearly opaque */
   &.dia-glass :is(.dia-menu, .dia-hmenu, .dia-citecard) {
-    background: radial-gradient(220px 120px at var(--gx, 30%) var(--gy, -20%), var(--lg-sheen), transparent 70%), color-mix(in srgb, var(--tint) 6%, var(--lg-fill-strong));
+    background: color-mix(in srgb, var(--tint) 3%, var(--lg-fill-strong));
     -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
-    border: 0.5px solid var(--lg-rim-low); border-radius: 18px;
-    box-shadow: inset 0 1px 0.5px var(--lg-rim), inset 0 0 18px var(--lg-glow), 0 16px 40px light-dark(rgba(20, 20, 40, 0.18), rgba(0, 0, 0, 0.5));
+    border: 0.5px solid var(--lg-edge); border-radius: 16px;
+    box-shadow: inset 0 0.5px 0 var(--lg-top), light-dark(0 10px 30px rgba(20, 20, 40, 0.12), 0 12px 32px rgba(0, 0, 0, 0.45));
   }
-  /* the header and the message box float over the chat, which scrolls beneath them; a soft blur fades in where they meet it
-     (the "scroll edge" of Tahoe's own apps) */
+  /* the header and the message box float over the chat, which scrolls beneath them; a soft fade where they meet it */
   &.dia-glass .dia-head { position: absolute; top: 0; left: 0; right: 0; z-index: 4; }
   &.dia-glass .dia-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; }
-  &.dia-glass :is(.dia-head, .dia-foot)::before { content: ""; position: absolute; left: 0; right: 0; z-index: -1; pointer-events: none;
-    -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
-  &.dia-glass .dia-head::before { top: 0; bottom: -26px; border-radius: inherit;
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 62%, transparent) 30%, transparent);
-    mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+  &.dia-glass :is(.dia-head, .dia-foot)::before { content: ""; position: absolute; left: 0; right: 0; z-index: -1; pointer-events: none; }
+  &.dia-glass .dia-head::before { top: 0; bottom: -24px; border-radius: inherit;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 90%, transparent) 0%, color-mix(in srgb, var(--panel) 72%, transparent) 55%, transparent); }
   &.dia-glass .dia-foot::before { top: -30px; bottom: 0;
-    background: linear-gradient(to top, color-mix(in srgb, var(--panel) 55%, transparent) 40%, transparent);
-    mask-image: linear-gradient(to top, #000 60%, transparent); }
-  &.dia-glass .dia-log { padding-top: calc(var(--dia-head-h, 52px) + 8px); padding-bottom: calc(var(--dia-foot-h, 120px) + 12px); scroll-padding-block: calc(var(--dia-head-h, 52px) + 8px) calc(var(--dia-foot-h, 120px) + 12px); }
-  &.dia-glass .dia-log { scrollbar-gutter: stable; }
+    background: linear-gradient(to top, color-mix(in srgb, var(--panel) 88%, transparent) 0%, color-mix(in srgb, var(--panel) 62%, transparent) 55%, transparent); }
+  &.dia-glass .dia-log { padding-top: calc(var(--dia-head-h, 52px) + 8px); padding-bottom: calc(var(--dia-foot-h, 120px) + 12px); scroll-padding-block: calc(var(--dia-head-h, 52px) + 8px) calc(var(--dia-foot-h, 120px) + 12px); scrollbar-gutter: stable; }
   /* ---------- polish ---------- */
   /* opening and closing: the dock's width animates (the page eases), the chat inside keeps its full width and is clipped */
   &.dia-dock-anim { overflow: hidden; animation: none !important; }
-  &.dia-dock-anim > .dia-panels { inset-inline-end: auto; width: var(--dia-w); }
-  &[data-side="left"].dia-dock-anim > .dia-panels { inset-inline-start: auto; inset-inline-end: 0; }
+  &.dia-dock-anim > .dia-panels { will-change: transform, opacity; }
   .dia-ghost { position: absolute; inset: 0; pointer-events: none; }
   /* a starting screen: a few things to ask about this page */
   .dia-empty { margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 2px; }
@@ -772,7 +745,7 @@
 @keyframes dia-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes dia-slide { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
 @keyframes dia-slide-l { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
-@keyframes dia-chunk { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: blur(0); } }
+@keyframes dia-chunk { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dia-breathe { 0%, 100% { opacity: 0.35; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1); } }
 @keyframes dia-spin { to { transform: rotate(1turn); } }
 @keyframes dia-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
@@ -781,7 +754,7 @@
 @keyframes dia-pop { from { transform: scale(0.3); } 60% { transform: scale(1.35); } to { transform: scale(1); } }
 @keyframes dia-pill-in { from { opacity: 0; transform: translateY(5px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dia-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dia-swap { from { opacity: 0; transform: translateY(5px); filter: blur(2px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes dia-swap { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes dia-pop-card { from { opacity: 0; transform: translateY(4px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dia-sheet-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
 @keyframes dia-menu-up { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
@@ -791,7 +764,7 @@
 @keyframes dia-pop-soft { from { transform: scale(0.6); } 60% { transform: scale(1.08); } to { transform: scale(1); } }
 @keyframes dia-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
 @keyframes dia-aura { from { transform: translate3d(-2%, -1%, 0) rotate(0deg) scale(1); } to { transform: translate3d(3%, 2%, 0) rotate(8deg) scale(1.08); } }
-@keyframes dia-onb-in { from { opacity: 0; transform: translateX(var(--dx, 16px)) scale(0.985); filter: blur(3px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes dia-onb-in { from { opacity: 0; transform: translateX(var(--dx, 16px)) scale(0.985); } to { opacity: 1; transform: none; } }
 /* the chat button inside the URL bar (in Zen, the URL bar sits at the top of the left sidebar).
    Icon: Ionicons "chatbubble-ellipses" (MIT), the glyph Zen ships for its own chat icon.
    It is drawn as a mask filled with Zen's toolbar text colour (white in dark spaces), so it does not depend on
@@ -1035,11 +1008,32 @@
     .replace(/Summarize this video in 5-7 concise bullet points\./, "Give me a friendly summary of this video.")
     .replace(/Answer in a few concise bullet(?:s| points)( with no timestamps)?\./, (m, ts) => "Talk me through them conversationally" + (ts ? ", with no timestamps." : "."))
     .replace(/\b(?:in )?(?:\d+-\d+ |a few )?concise bullet(?:ed)? points?\b/gi, "in a few friendly paragraphs");
+  const todayLong = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const todayQuery = () => new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }).replace(",", "").toLowerCase();
+  // Daily puzzles (Wordle, Connections, Spelling Bee…): a search for a hint has to say which day's puzzle, or it finds any day's.
+  const DAILY_GAMES = [["wordle", "Wordle"], ["connections", "Connections"], ["spelling-?bee", "Spelling Bee"], ["strands", "Strands"], ["letter-?boxed", "Letter Boxed"],
+    ["the-?mini|mini-?crossword|crosswords?\\/game\\/mini", "NYT Mini crossword"], ["crossword", "crossword"], ["sudoku", "Sudoku"], ["tiles", "Tiles"], ["quordle", "Quordle"], ["nerdle", "Nerdle"], ["worldle", "Worldle"], ["framed", "Framed"], ["pips", "Pips"]];
+  function dailyGame(page) {
+    const where = (page?.url || "") + " " + (page?.title || "");
+    for (const [re, name] of DAILY_GAMES) if (new RegExp("(?:^|[^a-z])(?:" + re + ")(?:[^a-z]|$)", "i").test(where)) return name;
+    return "";
+  }
+  // makes a daily-puzzle query name the game and the day ("wordle hint" -> "wordle hint december 3 2026")
+  function datedGameQuery(q, page) {
+    const game = dailyGame(page);
+    if (!game || !q) return q;
+    let out = q;
+    if (!out.toLowerCase().includes(game.toLowerCase().replace(/^nyt /, "").split(" ")[0])) out = game + " " + out;
+    const hasDay = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b\d{1,2}\/\d{1,2}\b|#\s?\d{3,4}\b|\bno\.?\s?\d{3,4}\b/i.test(out);
+    if (!hasDay) out = out.replace(/\b(?:today'?s?|todays|today)\b/gi, "").replace(/\s+/g, " ").trim() + " " + todayQuery();
+    return out.replace(/\s+/g, " ").trim();
+  }
   const systemPrompt = () => {
     const apple = provider() === "apple";
     let s = apple ? APPLE_SYSTEM : SYSTEM;
     const style = (apple ? APPLE_STYLES : STYLES)[effort() - 1];
     if (style) s += "\n\n" + style;
+    s += `\n\nToday is ${todayLong()}.`; // daily puzzles, "this week", "is it out yet": the model has no clock of its own
     const lang = pref("language", "").trim();
     if (lang) s += `\n\nAlways reply in ${lang}, whatever language the page or the question is in.`;
     const extra = pref("instructions", "").trim();
@@ -1338,6 +1332,21 @@
     const shown = (el) => { try { return !el.getClientRects || el.getClientRects().length > 0; } catch { return true; } };
     const body = doc.body;
     if (!body) return "";
+    // Some games are built inside shadow DOM (web components), which ordinary queries can't see into. Find those roots once
+    // (privileged code can open closed ones too) so the board inside them is read like any other.
+    const shadowRoots = [];
+    try {
+      let n = 0;
+      const walk = (root) => {
+        for (const el of root.querySelectorAll("*")) {
+          if (++n > 6000) return;
+          const sr = el.openOrClosedShadowRoot || el.shadowRoot;
+          if (sr) { shadowRoots.push(sr); walk(sr); }
+        }
+      };
+      walk(doc);
+    } catch {}
+    const deepAll = (sel) => { const out = [...doc.querySelectorAll(sel)]; for (const r of shadowRoots) out.push(...r.querySelectorAll(sel)); return out; };
     // 1) the text
     const root = doc.querySelector("article, main, [role=main], #mw-content-text, #content") || body;
     const skip = "nav, footer, aside, header, form, .navbox, .reflist, .references, .toc, #toc, .mw-editsection";
@@ -1351,6 +1360,10 @@
     let text = parts.join("\n");
     if (text.length < 200) { const t = inner(root); if (t.length > text.length) text = t; }
     if (text.length < 200 && root !== body) { const t = inner(body); if (t.length > text.length) text = t; }
+    if (text.length < 200 && shadowRoots.length) { // text that lives inside web components
+      const t = shadowRoots.map((r) => [...r.children].filter((c) => !/^(?:script|style|template)$/i.test(c.localName)).map((c) => inner(c) || clean(c.textContent)).join("\n")).join("\n").trim();
+      if (t.length > text.length) text = (text ? text + "\n" : "") + t;
+    }
     // 2) what is on screen
     const NOISE = /^(?:close|menu|open menu|settings|help|share|search|back|home|more|log ?in|sign ?in|sign ?up|subscribe|account|profile|notifications?|dismiss|ok|got it|accept( all)?|reject( all)?|cookie.*|advertisement|skip to .*)$/i;
     const CHROME = "nav, footer, header, [role=navigation], [role=banner], [role=contentinfo], [role=dialog][aria-modal=true] [aria-label*=cookie i]";
@@ -1362,7 +1375,9 @@
       seen.add(s); lines.push(s); budget -= s.length + 1;
       if (isStrong) strong++;
     };
-    for (const el of doc.querySelectorAll("[aria-label], [data-state], [aria-pressed], [aria-checked], [aria-selected], input, textarea, select, svg text")) {
+    const STATE_SEL = "[aria-label], [data-state], [evaluation], [aria-pressed], [aria-checked], [aria-selected], input, textarea, select, svg text";
+    const sameKind = (el) => [...(el.parentElement?.children || [])].filter((c) => c.localName === el.localName);
+    for (const el of deepAll(STATE_SEL)) {
       if (++scanned > 4000 || budget < 40) break;
       if (el.closest(CHROME) || !shown(el)) continue;
       const tag = (el.localName || "").toLowerCase();
@@ -1381,7 +1396,16 @@
       }
       const label = clean(el.getAttribute("aria-label"));
       const lc = label.toLowerCase();
-      const ds = clean(el.getAttribute("data-state"));
+      const ds = clean(el.getAttribute("data-state") || el.getAttribute("evaluation"));
+      // a game tile that only carries its colour (no label): say where it is, so the board can be rebuilt
+      if (!label && /^(?:correct|present|absent)$/i.test(ds) && tag !== "button") {
+        const letter = (own || el.getAttribute("letter") || "").trim();
+        if (/^[a-z]$/i.test(letter)) {
+          const row = el.parentElement, rows = row ? sameKind(row) : [];
+          push(`Row ${Math.max(1, rows.indexOf(row) + 1)}, tile ${sameKind(el).indexOf(el) + 1}: ${letter.toUpperCase()} (${ds.toLowerCase()})`, true);
+          continue;
+        }
+      }
       if (/^(?:empty|none|default|idle|tbd|blank)$/i.test(ds) || /,\s*empty$/i.test(label)) continue; // an unused tile says nothing
       const states = [];
       if (ds && !lc.includes(ds.toLowerCase())) states.push(ds);
@@ -1740,6 +1764,15 @@
     return { title, url: pageUrl, text: head + lines.join("\n"), youtube: true, seconds, chapters };
   }
 
+  // one line in the Browser Console per page read (search for "dia-sidebar"), so a page that reads badly can be diagnosed
+  function logPageRead(pg, why) {
+    try {
+      const t = String(pg?.text || ""), i = t.indexOf("\n\n=== PAGE TEXT ===");
+      const screen = t.startsWith("=== WHAT'S ON SCREEN") && i > 0 ? t.slice(0, i).split("\n").slice(1) : [];
+      console.log(`[dia-sidebar] read the page (${why}): ${t.length} characters, ${pg?.links?.length || 0} links, ${screen.length} on-screen items` +
+        (screen.length ? "\n  " + screen.slice(0, 12).join("\n  ") + (screen.length > 12 ? "\n  …" : "") : "") + (gameHints(t) ? "\n  worked out: " + gameHints(t) : ""));
+    } catch {}
+  }
   async function getPageText(browser) {
     const url = browser.currentURI.spec;
     const vid = ytId(url);
@@ -2786,7 +2819,9 @@
     };
     for (const m of t.matchAll(new RegExp(`\\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\\d{1,3}(?:st|nd|rd|th))\\s+(?:\\w+\\s+)?${LNOUN}\\b`, "gi"))) add(m[1], m[2]);
     for (const m of t.matchAll(new RegExp(`\\b${LNOUN}\\s*(?:#|no\\.?\\s*|number\\s*)?\\[?(\\d{1,3})\\]?(?!\\d)`, "gi"))) add(m[2], m[1]);
-    const textWants = !!(ord.length || LINK_NEAR.test(t) || LINKED_THING.test(t) || LEARN_MORE.test(t) || WANTS_PAGE_LINKS.test(t));
+    // "what do these links say", "summarise the sources", "are any of the stories about Apple?": the links themselves are the subject
+    const ABOUT_LINKS = /\b(?:these|those|the|all(?: of)?(?: the)?|every|each|any of the|which of the)\s+(?:links?|hyperlinks?|sources|references|linked (?:pages|articles)|stories|headlines|articles|posts)\b/i;
+    const textWants = !!(ord.length || LINK_NEAR.test(t) || LINKED_THING.test(t) || LEARN_MORE.test(t) || WANTS_PAGE_LINKS.test(t) || ABOUT_LINKS.test(t));
     return { wants: textWants || urls.length > 0, textWants, urls, ord };
   }
 
@@ -2848,6 +2883,25 @@
     return ranked.sort((a, b) => b.s - a.s || a.i - b.i);
   }
 
+  // How many of a page's links get opened, by effort. High and Max read most of them, if not all: on Apple Intelligence each is
+  // first boiled down to short notes (three at a time), so its small window can still hold them all.
+  const linkBudget = () => (provider() === "apple" ? [3, 3, 10, 16] : [4, 5, 15, 25])[effort() - 1];
+  // A page that is mostly links (a news front page, Hacker News, a link roundup): little text for each link it has.
+  function isLinkHub(page) {
+    const content = (page?.links || []).filter((l) => l.kind !== "nav").length;
+    const body = String(page?.text || "").replace(/^=== WHAT'S ON SCREEN[\s\S]*?\n\n=== PAGE TEXT ===\n/, "").length;
+    return content >= 8 && body / content < 150;
+  }
+  // the links to open for a request that's about the page's links in general: the most relevant first, taking from each site in
+  // turn so one site doesn't crowd out the rest, then every other content link until the budget is used
+  function widePicks(links, query, max) {
+    const ranked = rankLinks(links, query).filter((l) => l.kind !== "nav" && /^https?:/.test(l.url));
+    const byHost = new Map();
+    for (const l of ranked) { const hn = hostOf(l.url); if (!byHost.has(hn)) byHost.set(hn, []); byHost.get(hn).push(l); }
+    const queues = [...byHost.values()], out = [];
+    while (out.length < max && queues.some((q) => q.length)) for (const q of queues) { if (q.length && out.length < max) out.push({ ...q.shift(), why: "wide" }); }
+    return out.sort((a, b) => a.i - b.i); // back in page order, so "the third story" still means what it looks like
+  }
   // which links should be opened for this request? explicit URLs and "the third link" are certain; names and keywords are
   // ranked locally; anything still unclear comes back as a short candidate list for the model to choose from
   function pickLinks(links, query, intent, max = 3) {
@@ -2864,9 +2918,7 @@
     const ranked = rankLinks(links, query);
     let cands = ranked.filter((l) => l.s >= 2.5).slice(0, 12);
     if (!cands.length && intent.wants) { // "read the sources": no names to match, so go by structure and spread across sites
-      const seen = new Set();
-      cands = [...ranked.filter((l) => l.kind === "ref"), ...ranked.filter((l) => l.kind === "out"), ...ranked.filter((l) => l.kind === "in")]
-        .filter((l) => { const hn = hostOf(l.url); if (seen.has(hn)) return false; seen.add(hn); return true; }).slice(0, 10);
+      cands = widePicks([...links.filter((l) => l.kind === "ref"), ...links.filter((l) => l.kind === "out"), ...links.filter((l) => l.kind === "in")], query, Math.max(10, max));
       return { picks: cands.slice(0, max), candidates: cands, confident: cands.length <= max };
     }
     const [a, b] = cands;
@@ -3071,8 +3123,9 @@
       if (!r.full) return;
       if (o.notes && r.full.length > o.cap) {
         try {
-          const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(o.query).slice(0, 300)}\n\nExcerpt from “${r.title}” (${hostOf(r.url)}):\n${focusText(r.full, o.query, 3800)}`, signal, true)).trim();
-          if (out && !/^NONE\b/i.test(out)) r.text = out.replace(/\s+/g, " ").slice(0, Math.max(o.cap, 560));
+          const words = o.many ? Math.max(30, Math.min(80, Math.round(o.cap / 6.5))) : 80;
+          const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(o.query).slice(0, 300)}\n(Keep these notes under ${words} words.)\n\nExcerpt from “${r.title}” (${hostOf(r.url)}):\n${focusText(r.full, o.query, 3800)}`, signal, true)).trim();
+          if (out && !/^NONE\b/i.test(out)) r.text = out.replace(/\s+/g, " ").slice(0, o.many ? o.cap : Math.max(o.cap, 560));
         } catch (e) { if (signal?.aborted) throw e; }
       }
       if (!r.text) r.text = ((r.desc ? r.desc + "\n" : "") + focusText(r.full, o.query, o.cap)).slice(0, o.cap + (r.desc || "").length);
@@ -3230,12 +3283,18 @@
   // only has to turn them into a hint. Returns "" when the page isn't a board this knows.
   function gameHints(text) {
     const t = String(text || "");
-    if (!t.startsWith("=== WHAT'S ON SCREEN")) return "";
-    const block = t.slice(0, t.indexOf("\n\n=== PAGE TEXT ===") > 0 ? t.indexOf("\n\n=== PAGE TEXT ===") : t.length);
     const out = [];
+    // which puzzle: "No. 1630" / "#1630" and a date, wherever the page shows them (the welcome screen, a header)
+    const num = t.match(/\b(?:No\.|Puzzle|Game)\s?#?\s?(\d{3,5})\b|#(\d{3,5})\b/i);
+    const day = t.match(/\b(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)?[a-z]*,?\s*(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2}),?\s+(20\d\d)\b/);
+    const puzzle = [num ? `No. ${num[1] || num[2]}` : "", day ? `${day[1]} ${day[2]}, ${day[3]}` : ""].filter(Boolean).join(", ");
+    if (!t.startsWith("=== WHAT'S ON SCREEN")) return puzzle ? `The page shows puzzle ${puzzle}.` : "";
+    if (puzzle) out.push(`The page shows puzzle ${puzzle}.`);
+    const block = t.slice(0, t.indexOf("\n\n=== PAGE TEXT ===") > 0 ? t.indexOf("\n\n=== PAGE TEXT ===") : t.length);
     const ORD = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
     // Wordle-style tiles: "1st letter, C, correct"
-    const tiles = [...block.matchAll(/^(\d)(?:st|nd|rd|th) letter, ([a-z]), (correct|present|absent)\b/gim)].map((m) => ({ pos: +m[1] - 1, l: m[2].toUpperCase(), st: m[3].toLowerCase() }));
+    const tiles = [...block.matchAll(/^(\d)(?:st|nd|rd|th) letter, ([a-z]), (correct|present|absent)\b/gim)].map((m) => ({ pos: +m[1] - 1, l: m[2].toUpperCase(), st: m[3].toLowerCase() }))
+      .concat([...block.matchAll(/^Row (\d+), tile (\d): ([a-z]) \((correct|present|absent)\)$/gim)].map((m) => ({ pos: +m[2] - 1, l: m[3].toUpperCase(), st: m[4].toLowerCase(), row: +m[1] })));
     const keys = [...block.matchAll(/^(?:add )?([a-z])(?: \[[a-z]\])? \((correct|present|absent)\)$/gim)].map((m) => ({ l: m[1].toUpperCase(), st: m[2].toLowerCase() }));
     if (tiles.length || keys.length >= 3) {
       const len = tiles.length ? Math.max(5, ...tiles.map((x) => x.pos + 1)) : 5;
@@ -3247,7 +3306,12 @@
       }
       for (const k of keys) { if (k.st === "absent") out1.add(k.l); else inWord.add(k.l); }
       const absent = [...out1].filter((l) => !inWord.has(l)).sort();
-      const rows = [...block.matchAll(/^Row \d+: ([A-Za-z]{4,8})$/gm)].map((m) => m[1].toUpperCase());
+      let rows = [...block.matchAll(/^Row \d+: ([A-Za-z]{4,8})$/gm)].map((m) => m[1].toUpperCase());
+      if (!rows.length) { // unlabelled rows: rebuild the guesses from the positioned tiles
+        const byRow = new Map();
+        for (const x of tiles) if (x.row) { const r = byRow.get(x.row) || []; r[x.pos] = x.l; byRow.set(x.row, r); }
+        rows = [...byRow.keys()].sort((a, b) => a - b).map((k) => byRow.get(k).join("")).filter((w) => w.length >= 4 && !w.includes(","));
+      }
       const solved = green.every(Boolean);
       out.push("Word game board (worked out in code from the tiles, so treat these as certain):");
       if (rows.length) out.push(`Guesses so far: ${rows.join(", ")}${rows.length < 6 ? ` (${6 - rows.length} left)` : ""}.`);
@@ -3359,7 +3423,7 @@
     say: { type: "string", description: "One short, casual first-person sentence (max 25 words), spoken to the user as \"you\" (e.g. \"The tweet doesn't say when it ships, so let me look that up.\"); never describe the user, or the page's author, in the third person, about what the page does or doesn't tell them and that you're looking further. Empty when action is none." },
     query: { type: "string", description: "The web search query when action is search, otherwise empty." },
     alt: { type: "string", description: "Optional second search query, otherwise empty." },
-    links: { type: "string", description: "Up to 3 comma-separated numbers from the link list when action is links, otherwise empty." },
+    links: { type: "string", description: "Comma-separated numbers from the link list when action is links (as many as allowed when the request is about the links in general), otherwise empty." },
   }, ["action"]);
   const TOOL_HINT = (name) => ` If you can call tools, give your reply by calling ${name} with these fields instead of writing the lines.`;
   // the sentence said before looking something up. The small model sometimes narrates instead ("ldt is talking about macOS and
@@ -3378,8 +3442,10 @@
     const line = (m) => `${m.role === "assistant" ? "Assistant" : "User"}: ${(m.label || m.content || "").replace(/\s+/g, " ").slice(0, m.role === "assistant" ? (small ? 220 : 500) : (small ? 160 : 320))}`;
     const history = convo.slice(small ? -5 : -9, -1).map(line).join("\n");
     const excerpt = page?.text ? focusText(page.text, msg, small ? 700 : 1800) : "";
-    const ctx = `Today is ${new Date().toDateString()}.\n` +
+    const game = dailyGame(page);
+    const ctx = `Today is ${todayLong()}.\n` +
       (page?.title ? `Page the user is on: ${page.title}${page.url ? " (" + hostOf(page.url) + ")" : ""}\n` : "") +
+      (game ? `This is today's ${game}, a daily puzzle: the query must name the game and today's date (e.g. "${game.toLowerCase()} hint ${todayQuery()}"), or it will find hints for another day.\n` : "") +
       (excerpt ? `Page excerpt:\n${excerpt}\n` : "") +
       (history ? `Conversation so far:\n${history}\n` : "") + `Latest user message: ${msg}`;
     let r;
@@ -3387,9 +3453,11 @@
     const out = r.text || "";
     let q = tidyQuery(r.args?.query || out.match(/SEARCH:\s*(.+)/i)?.[1], msg);
     if (!q) return null;
-    q = anchorQuery(q, msg, page);
+    q = datedGameQuery(anchorQuery(q, msg, page), page);
     let alt = tidyQuery(r.args?.alt || out.match(/ALT:\s*(.+)/i)?.[1], msg);
+    if (alt) alt = datedGameQuery(alt, page);
     if (alt && sameQuery(alt, q)) alt = "";
+    if (!alt && game) alt = `${game.toLowerCase()} answer ${todayQuery()}`; // a second angle: hint pages usually also give the answer
     return { query: q, alt, say: cleanSay(r.args?.say || out.match(/SAY:\s*(.+)/i)?.[1]) };
   }
   // Asks the model whether to search the web or open some of the page's links; returns { query } or { links }.
@@ -3398,11 +3466,11 @@
   async function planSearch(convo, page, forced, signal, candidates = [], allowSearch = true) {
     const last = [...convo].reverse().find((m) => m.role === "user");
     const msg = (last?.label || last?.content || "").slice(0, 400);
-    const options = candidates.slice(0, 12);
+    const options = candidates.slice(0, Math.max(12, linkBudget()));
     // the globe is on and there are no links to choose between: it is going to search, so write the query straight away (one call)
     if (forced && allowSearch && !options.length) {
       const c = await composeQuery(convo, page, signal);
-      return c ? { query: c.query, alt: c.alt, links: [], say: c.say } : { query: fallbackQuery(msg, page), alt: "", links: [], say: "" };
+      return c ? { query: c.query, alt: c.alt, links: [], say: c.say } : { query: datedGameQuery(fallbackQuery(msg, page), page), alt: "", links: [], say: "" };
     }
     const small = provider() === "apple";
     const recent = convo.slice(small ? -4 : -7, -1).map((m) => `${m.role}: ${(m.label || m.content || "").replace(/\s+/g, " ").slice(0, m.role === "assistant" ? (small ? 160 : 320) : (small ? 140 : 240))}`).join("\n");
@@ -3410,7 +3478,8 @@
       ? `Links embedded in the current page (choose by number):\n${options.map((x, i) => `${i + 1}. ${x.title.slice(0, 80)} (${hostOf(x.url)})${x.ctx && x.ctx !== x.title ? " — " + x.ctx.slice(0, 90) : ""}`).join("\n")}\n`
       : "";
     const excerpt = page?.text ? focusText(page.text, msg, small ? 900 : 2500) : "";
-    const ctx = `Today is ${new Date().toDateString()}.\n` + (page?.title ? `Page: ${page.title}${page.url ? " (" + hostOf(page.url) + ")" : ""}\n` : "") + (excerpt ? `Page excerpt:\n${excerpt}\n` : "") + linkList + (recent ? `Recent chat:\n${recent}\n` : "") + `User message: ${msg}`;
+    const ctx = `Today is ${todayLong()}.\n` + (page?.title ? `Page: ${page.title}${page.url ? " (" + hostOf(page.url) + ")" : ""}\n` : "") + (excerpt ? `Page excerpt:\n${excerpt}\n` : "") + linkList +
+      (options.length ? `You may choose up to ${Math.min(options.length, linkBudget())} links; when the request is about the links in general, choose that many.\n` : "") + (recent ? `Recent chat:\n${recent}\n` : "") + `User message: ${msg}`;
     let out = "", args = null;
     try {
       const r = await askStructured((!allowSearch ? ROUTER_LINKS : forced ? ROUTER_FORCED : ROUTER_SYSTEM) + TOOL_HINT(ROUTE_TOOL.function.name), ctx, ROUTE_TOOL, signal);
@@ -3419,11 +3488,11 @@
     const action = String(args?.action || "").toLowerCase();
     const say = cleanSay(args?.say || out.match(/SAY:\s*(.+)/i)?.[1]);
     const linkNums = args ? (action === "links" ? String(args.links || "") : "") : options.length ? (out.match(/LINKS:\s*([\d,\s]+)/i)?.[1] || "") : "";
-    const links = options.length ? [...new Set((linkNums.match(/\d+/g) || []).map(Number))].filter((n) => n > 0 && n <= options.length).slice(0, 3).map((n) => options[n - 1]) : [];
+    const links = options.length ? [...new Set((linkNums.match(/\d+/g) || []).map(Number))].filter((n) => n > 0 && n <= options.length).slice(0, linkBudget()).map((n) => options[n - 1]) : [];
     if (links.length) return { query: "", links, say };
     if (!allowSearch) return { query: "", links: [], say: "" }; // no globe: never a web query
     const rawQ = args ? (action === "search" || forced ? args.query : "") : out.match(/SEARCH:\s*(.+)/i)?.[1];
-    const q = rawQ ? anchorQuery(tidyQuery(rawQ, msg), msg, page) : "";
+    const q = rawQ ? datedGameQuery(anchorQuery(tidyQuery(rawQ, msg), msg, page), page) : "";
     let alt = tidyQuery(args ? args.alt : out.match(/ALT:\s*(.+)/i)?.[1], msg);
     if (alt && sameQuery(alt, q)) alt = "";
     if (q) return { query: q, alt, links: [], say }; // the router already saw the recent chat, so its query stands (no second call)
@@ -3641,7 +3710,6 @@
       if (key === pillKey) return;
       const first = !pillKey; // the pill just appeared: it pops in; after that only its words change, with a crossfade
       pillKey = key;
-      const w0 = first ? 0 : pill.getBoundingClientRect().width;
       if (first) { pill.classList.remove("dia-pill-pop"); void pill.offsetWidth; pill.classList.add("dia-pill-pop"); }
       const words = h("span", { className: "dia-pill-text" + (first ? "" : " dia-swap-in"), textContent: dots ? "Thinking" : s.pillText || s.label }); // the one indicator: pulsing text
       if (dots) pill.replaceChildren(words, pillTime);
@@ -3649,10 +3717,7 @@
         favs.length ? h("span", { className: "dia-favs" }, ...favs.map((u) => h("img", { src: u, onerror: (e) => e.target.remove() })))
           : h("span", { className: "dia-pill-ico" }, icon(s.ico || "search")),
         words, pillTime);
-      if (!first && w0 && motionOK()) { // the pill eases to its new width instead of jumping
-        const w1 = pill.getBoundingClientRect().width;
-        if (Math.abs(w1 - w0) > 1) pill.animate([{ width: w0 + "px" }, { width: w1 + "px" }], { duration: 280, easing: EASE });
-      }
+
     };
     // the muted line: what has been done so far
     const refresh = () => {
@@ -3804,29 +3869,12 @@
       grip.addEventListener("pointercancel", up);
     });
     grip.addEventListener("dblclick", () => { setPref("width", "400"); updateDock(); });
-    // Liquid Glass catches the light where the pointer is: the highlight inside a glass control follows it
-    let glassEl = null, glassRaf = 0, gx = 0, gy = 0;
-    dock.addEventListener("pointermove", (e) => {
-      if (!dock.classList.contains("dia-glass") || !motionOK()) return;
-      const el = e.target.closest?.(GLASS_SEL);
-      if (glassEl && glassEl !== el) { glassEl.style.removeProperty("--gx"); glassEl.style.removeProperty("--gy"); }
-      glassEl = el; gx = e.clientX; gy = e.clientY;
-      if (el && !glassRaf) glassRaf = requestAnimationFrame(() => {
-        glassRaf = 0;
-        if (!glassEl) return;
-        const r = glassEl.getBoundingClientRect();
-        glassEl.style.setProperty("--gx", Math.round(gx - r.left) + "px");
-        glassEl.style.setProperty("--gy", Math.round(gy - r.top) + "px");
-      });
-    }, { passive: true });
-    dock.addEventListener("pointerleave", () => { if (glassEl) { glassEl.style.removeProperty("--gx"); glassEl.style.removeProperty("--gy"); glassEl = null; } });
     return dock;
   }
 
   // Opening and closing (the shortcut, the button, the close button) animate the dock's width, so the page eases narrower and wider
   // the way Dia's does, while the chat slides in or out at its full width (clipped, never squeezed). Switching tabs stays instant.
   let animateDock = false, dockAnim = null, lastPanel = null;
-  const GLASS_SEL = ".dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-citecard, .dia-modelbtn, .dia-head .dia-icon, .dia-send, .dia-menu, .dia-hmenu";
   const dockMarginProp = () => (dock.dataset.side === "left" ? "marginInlineEnd" : "marginInlineStart");
   function endDockAnim() {
     if (!dockAnim) return;
@@ -3835,28 +3883,25 @@
     a.ghost?.remove();
     dock.classList.remove("dia-dock-anim");
   }
+  // Only transform and opacity are animated: they run on the compositor, so nothing is re-laid-out while the chat moves. The page
+  // itself changes width once (at the start of opening, at the end of closing): animating the dock's width used to re-lay-out the
+  // whole web page on every frame, which is what made it stutter.
   function animateDockIn() {
     endDockAnim();
-    const w = dockWidth(), m = getComputedStyle(dock)[dockMarginProp()], dir = dock.dataset.side === "left" ? -1 : 1;
+    const dir = dock.dataset.side === "left" ? -1 : 1;
     dock.classList.add("dia-dock-anim");
-    const anims = [
-      dock.animate([{ width: "0px", flexBasis: "0px", [dockMarginProp()]: "0px" }, { width: w + "px", flexBasis: w + "px", [dockMarginProp()]: m }], { duration: 340, easing: EASE }),
-      panelsEl.animate([{ transform: `translateX(${dir * 28}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 340, easing: EASE }),
-    ];
+    const anims = [panelsEl.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: EASE })];
     dockAnim = { anims };
     anims[0].onfinish = () => { if (dockAnim?.anims === anims) { dockAnim = null; dock.classList.remove("dia-dock-anim"); anims.forEach((x) => x.cancel()); } };
   }
   function animateDockOut() {
     endDockAnim();
-    const w = dock.getBoundingClientRect().width, m = getComputedStyle(dock)[dockMarginProp()], dir = dock.dataset.side === "left" ? -1 : 1;
+    const dir = dock.dataset.side === "left" ? -1 : 1;
     // the chat that was showing has already been hidden or removed, so a still copy of it slides out
     const ghost = lastPanel?.cloneNode(true);
     if (ghost) { ghost.hidden = false; ghost.classList.add("dia-ghost"); ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id")); panelsEl.append(ghost); }
     dock.classList.add("dia-dock-anim");
-    const anims = [
-      dock.animate([{ width: w + "px", flexBasis: w + "px", [dockMarginProp()]: m }, { width: "0px", flexBasis: "0px", [dockMarginProp()]: "0px" }], { duration: 260, easing: EASE, fill: "forwards" }),
-      panelsEl.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${dir * 22}px)`, opacity: 0 }], { duration: 220, easing: "ease-in", fill: "forwards" }),
-    ];
+    const anims = [panelsEl.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${dir * 30}px)`, opacity: 0 }], { duration: 180, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" })];
     dockAnim = { anims, ghost };
     anims[0].onfinish = () => {
       if (dockAnim?.anims !== anims) return;
@@ -4043,6 +4088,7 @@
       void input.offsetHeight;
       input.style.transition = `height 0.2s ${EASE}`;
       input.style.height = target + "px";
+      input._settleAt = performance.now() + 220;
     };
     let lastSendMode = "";
     function updateSend() {
@@ -4738,8 +4784,9 @@
         // still too big, the earlier chat shrinks first, then the search results, then the page, then the attachments.
         // Tokens are estimated at 3.2 characters each, on the safe side for English with markup.
         const LIMIT = 3000, toks = (str) => Math.ceil(str.length / 3.2);
-        let cap = { chat: webCtx ? 1000 : 1600, web: 3000, page: (webCtx ? 2200 : 4200) * (soft ? 0.6 : 1), ask: 3600 };
-        const FLOOR = { chat: 300, web: 1200, page: 900, ask: 1500 };
+        // many linked pages: they are the material now, so they get most of the room and the page (mostly a list of links) less
+        let cap = webCtx?.many ? { chat: 800, web: 5200, page: 1000, ask: 3600 } : { chat: webCtx ? 1000 : 1600, web: 3000, page: (webCtx ? 2200 : 4200) * (soft ? 0.6 : 1), ask: 3600 };
+        const FLOOR = { chat: 300, web: webCtx?.many ? 3000 : 1200, page: webCtx?.many ? 600 : 900, ask: 1500 };
         const make = () => {
           const transcript = tfull.length <= cap.chat ? tfull : "…" + tfull.slice(-cap.chat);
           const body = !includePage ? "" : deep ? `=== PAGE THE USER IS VIEWING (notes from reading all of it) ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${deep}`
@@ -5119,6 +5166,7 @@
               if (fresh?.text) {
                 page.text = fresh.text.slice(0, MAX_CHARS * 2);
                 page.ctx = {};
+                logPageRead({ ...page }, "follow-up");
                 if (fresh.links) page.links = fresh.links;
                 for (const r of [...(lastU.refs || []), ...refs]) if (r.pageSource) r.text = page.text;
               }
@@ -5131,6 +5179,11 @@
           const intent = canWeb ? rawIntent : { ...rawIntent, urls: rawIntent.urls.filter((u) => !offPage.includes(u)) };
           intent.wants = !!(intent.textWants || intent.urls.length);
           if (offPage.length) block.insertBefore(h("div", { className: "dia-note", textContent: "That address isn't a link on this page, so I haven't opened it. Press the globe if you'd like me to go online." }), answerEl);
+          // High and Max read most of a page's links, not just two or three: when the request is about the links in general ("what do
+          // these links say", "read the sources"), or it asks about a page that is mostly links (a front page, a roundup)
+          const wideLinks = effort() >= 3 && !rawIntent.urls.length && !rawIntent.ord.length && !!searchPage?.links?.length &&
+            (intent.textWants || (isLinkHub(searchPage) && (ABOUT_PAGE.test(askText) || /\b(?:what'?s|anything|stories|articles|posts|headlines|news)\b/i.test(askText))));
+          if (wideLinks) intent.wants = intent.textWants = true;
           const linkSearch = intent.wants;
           const skipRouter = !linkSearch && !canWeb && (askText.trim().length < 6 || ABOUT_PAGE.test(askText));
           const runFallback = async () => {
@@ -5141,13 +5194,19 @@
             try {
               let picks = [], query = "", alt = "", say = "";
               // 1) cheap local pass: explicit URLs, "the third source", a link named in the question, keyword overlap
-              const local = pageLinks.length || intent.urls.length ? pickLinks(pageLinks, askText, intent, apple ? 3 : 4) : { picks: [], candidates: [], confident: false };
+              const budget = linkBudget();
+              const local = pageLinks.length || intent.urls.length ? pickLinks(pageLinks, askText, intent, wideLinks ? budget : Math.min(budget, apple ? 3 : 4)) : { picks: [], candidates: [], confident: false };
               // no globe and nothing on the page to follow: nothing to do (no extra model call either)
               if (!canWeb && !(intent.wants && local.picks.length && local.confident) && !local.candidates.length) {
                 if (intent.textWants) block.insertBefore(h("div", { className: "dia-note", textContent: "I couldn't find a matching link on this page. Press the globe to let me search the web." }), answerEl);
                 return;
               }
-              if (intent.wants && local.picks.length && local.confident) {
+              if (wideLinks) { // no need for the model to choose: open most of them, the most relevant first
+                picks = widePicks(pageLinks, askText, budget);
+                const total = pageLinks.filter((l) => l.kind !== "nav").length;
+                say = `Let me read ${picks.length === total ? "all " + total : picks.length + " of the " + total} links on this page.`;
+                flow.note(`Chose ${picks.length} of ${total} links on this page`, { kind: "links" });
+              } else if (intent.wants && local.picks.length && local.confident) {
                 picks = local.picks;
                 const why = local.picks[0].why;
                 say = picks.length > 1 ? "Let me open those links and see what they say." : why === "url" ? "Let me open that page and see what it says." : "Let me open that link and see what it says.";
@@ -5174,12 +5233,14 @@
               if (picks.length) {
                 const step = flow.begin(picks.length === 1 ? `Opening ${hostOf(picks[0].url) || picks[0].title}` : `Opening ${picks.length} linked pages`, { kind: "read", ico: "globe", pill: picks.length === 1 ? "Reading a link" : "Reading links" });
                 const chips = picks.map((l) => step.chip({ url: l.url, label: hostOf(l.url) || l.title }));
-                const results = await readLinkPages(picks, signal, { cap, query: askText, chips, step, notes: apple && effort() >= 2 });
+                // with many pages, each gets its share of the window, so the last ones aren't simply cut off
+                const many = picks.length > 4, perLink = many ? (apple ? Math.max(160, Math.floor(4800 / picks.length) - 100) : Math.max(900, Math.floor(30000 / picks.length))) : cap;
+                const results = await readLinkPages(picks, signal, { cap: perLink, many, query: askText, chips, step, notes: apple && effort() >= 2 });
                 const ok = results.filter((r) => !r.failed).length;
                 step.done(ok === results.length ? (ok === 1 ? `Read ${hostOf(results[0].url) || "the page"}` : `Read ${ok} linked pages`) : `Read ${ok} of ${results.length} linked pages`);
                 const from = searchPage?.title || "the current page";
                 if (ok || !canWeb) {
-                  webCtx = { text: webBlock("from " + from, results, cap, true), sources: sourceTexts(results) };
+                  webCtx = { text: webBlock("from " + from, results, perLink, true), sources: sourceTexts(results), many };
                   searchInfo = { query: "Links from " + from, sources: results.map((r) => ({ title: r.title, url: r.url, snippet: previewLine(r) })) };
                   cites = searchInfo.sources;
                 } else { // none of the links would open (paywall, sign-in, app-only page) and the globe is on: search instead
@@ -5474,6 +5535,7 @@
       }
       if (closed || my !== gen) { flow.end("stopped"); if (!closed) page = null; return; }
       page.text = page.text.slice(0, MAX_CHARS * 2);
+      logPageRead(page, "first message");
       ctrl = new AbortController();
       try { page.context = pageCtx(); } catch (e) { page.context = page.text.slice(0, chunkSize()); }
       chip.done();
@@ -6175,14 +6237,20 @@
       // With Liquid Glass the header and the message box float over the chat, which scrolls underneath them (so the glass has
       // something to show through). The chat keeps that much room at its top and bottom, and stays pinned to the newest message
       // when the message box grows.
-      try {
-        new ResizeObserver(() => {
-          const stick = nearBottom();
-          panel.style.setProperty("--dia-head-h", Math.ceil(head.getBoundingClientRect().height) + "px");
-          panel.style.setProperty("--dia-foot-h", Math.ceil(footEl.getBoundingClientRect().height) + "px");
-          if (stick) scrollDown(false);
-        }).observe(footEl);
-      } catch {}
+      let measureTimer = 0, footH = -1;
+      const measure = () => {
+        measureTimer = 0;
+        const wait = (input?._settleAt || 0) - performance.now();
+        if (wait > 0) { measureTimer = setTimeout(measure, wait + 16); return; } // still growing: once, when it has settled
+        const fh = Math.ceil(footEl.getBoundingClientRect().height);
+        if (fh === footH) return;
+        footH = fh;
+        const stick = nearBottom();
+        panel.style.setProperty("--dia-head-h", Math.ceil(head.getBoundingClientRect().height) + "px");
+        panel.style.setProperty("--dia-foot-h", fh + "px");
+        if (stick) scrollDown(false);
+      };
+      try { new ResizeObserver(() => { if (!measureTimer) measureTimer = setTimeout(measure, 0); }).observe(footEl); } catch {}
       // drag files, tabs (from the tab strip or Zen's sidebar) or whole tab groups onto the sidebar
       const over = (e) => {
         if (!isDroppable(e)) return;

@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.6.0
+
+**Smoother animations**
+- Opening and closing no longer animate the sidebar's width, which re-laid out the whole web page on every frame. The page changes width once and the chat slides in and out on the graphics card.
+- Streamed text fades in without a blur filter, which was expensive to draw about ten times a second.
+- Fewer live blurs: only the message box, menus, the source preview and the jump button have one. The edges where the chat meets the header and the message box are a soft fade instead of two extra full-width blurs.
+- The activity pill no longer animates its width, and the chat's spacing updates once the message box has finished growing, not on every frame.
+
+**Calmer Liquid Glass**
+- The glass is now frosted and restrained: mostly opaque fills, a hairline edge, soft short shadows, plain header icons, and no moving highlight, bright rim or springy squeeze.
+
+**Daily puzzles (Wordle and friends)**
+- Searches for a hint name the game and today's date ("wordle hint december 3 2026"), with a second search for that day's answer, so they don't find another day's hints.
+- Every answer is now told today's date.
+- The puzzle number and date are picked up when the page shows them, and the board is read on more kinds of game pages: tiles that only carry a colour, and games built inside shadow DOM.
+- The Browser Console shows what each page read found (search for "dia-sidebar"), to help diagnose a page that reads badly.
+
+**Reading a page's links**
+- How many links are opened now depends on effort. On Apple Intelligence: 3 at Low and Medium, 10 at High, 16 at Max. On cloud models: 4, 5, 15 and 25.
+- On High and Max, a question about the links in general ("what do these links say?", "summarise the sources") opens most of them, if not all: the most relevant first, spread across sites. Asking about a page that is mostly links (a front page, a roundup) does the same.
+- Each page gets its share of the prompt, so all of them reach the answer instead of the last ones being cut off. On Apple Intelligence, the notes on each page are sized to fit.
+- Questions like "what do these links say?" or "are any of the stories about Apple?" are now recognised as being about the links.
+
 ## 1.5.0
 
 - **Liquid Glass on macOS Tahoe and later.** The controls that float over the chat become glass: the message box, the header buttons, the activity pill, the suggestions, menus, source previews and the jump button. That means a blurred, brightened view of what's behind, a thin fill tinted with your space colour, a bright rim of light around the edge, and a highlight that follows your pointer. Pressing a glass control squeezes it slightly. The chat now scrolls beneath the header and the message box, with a soft blur where they meet it, as in Tahoe's own apps. The chat text itself stays solid and readable.
