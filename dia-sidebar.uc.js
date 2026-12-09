@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.8.0";
+  const VERSION = "1.8.1";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -1071,6 +1071,10 @@
     for (const [re, name] of DAILY_GAMES) if (new RegExp("(?:^|[^a-z])(?:" + re + ")(?:[^a-z]|$)", "i").test(where)) return name;
     return "";
   }
+  // A puzzle being played: one of NYT's games pages, or a board the page reader recognised (Wordle-style tiles, a letter hive). Help
+  // with a puzzle comes from its board: the page's links ("Wordle Review", "How to play") share words with any question about it but
+  // don't help, and a hint is by design something the page doesn't say, so there's nothing to fact-check it against.
+  const isPuzzlePage = (p) => !!(p && !p.none && (/\bnytimes\.com\/(?:games|crosswords|puzzles)\//i.test(p.url || "") || /\b(?:Word game board|Letter hive)\b/.test(gameHints(p.text))));
   // makes a daily-puzzle query name the game and the day ("wordle hint" -> "wordle hint december 3 2026")
   function datedGameQuery(q, page) {
     const game = dailyGame(page);
@@ -2958,6 +2962,7 @@
   function aboutPage(msg, page, prevSkipped) {
     const t = String(msg || "").replace(/[’‘]/g, "'");
     if (!page || page.none || !page.text) return { about: true, why: "no page" };
+    if (isPuzzlePage(page)) return { about: true, why: "a puzzle you're playing: every message is about its board" };
     if (PAGE_NOUN.test(t) || PAGE_TASK.test(t) || ABOUT_PAGE.test(t)) return { about: true, why: "points at the page" };
     if (linkIntent(t).wants) return { about: true, why: "asks about links" };
     const terms = [...new Set(ftokens(t))].filter((w) => !QGENERIC.has(w) && !EVERYDAY.has(w) && !/^\d{1,2}$/.test(w));
@@ -3457,6 +3462,15 @@
     const picked = [...block.matchAll(/^(.{1,40}?) \((?:checked|selected|pressed)\)$/gm)].map((m) => m[1]);
     if (picked.length && picked.length <= 8) out.push(`Selected on the board right now: ${picked.join(", ")}.`);
     return out.join(" ");
+  }
+  // Once a Wordle-style board has been worked out in code, its raw tiles and keys (dozens of lines like "1st letter, C, absent" and
+  // "add q (absent)") only repeat those facts at length: on the on-device model they took a good part of its window, and it read them
+  // less reliably than the facts. They're left out of its prompt; the guesses and everything else on screen stay.
+  const TILE_LINE = /^(?:\d(?:st|nd|rd|th) letter, [a-z], |Row \d+, tile \d: |(?:add )?[a-z](?: \[[a-z]\])? \((?:correct|present|absent)\)$)/i;
+  function leanBoard(text) {
+    const t = String(text || ""), i = t.indexOf(PAGE_TEXT_SEP);
+    if (!t.startsWith("=== WHAT'S ON SCREEN") || i < 0 || !/\bWord game board\b/.test(gameHints(t))) return t;
+    return t.slice(0, i).split("\n").filter((l) => !TILE_LINE.test(l)).join("\n") + t.slice(i);
   }
   // ----- checking an answer against its sources in plain code (no model involved) -----
   // Figures, dates and long quotes in the answer must really appear in the page or the sources. Citations like [2] are checked too:
@@ -4971,7 +4985,7 @@
         if (r.kind === "image" || sendsRaw(r) || r.loading || (r.pageSource && (m.pageSkipped || !newest))) continue;
         const cap = r.kind === "file" ? (apple ? 3000 : 20000) : r.pageSource ? (apple ? pageCap : 16000) : apple ? 2000 : 8000;
         // the page you're on (re-read just before this message) keeps its on-screen state and the passages about the question
-        const body = r.pageSource ? fitPage(r.text, cap, m.content) : (r.text || "").slice(0, cap);
+        const body = r.pageSource ? fitPage(apple ? leanBoard(r.text) : r.text, cap, m.content) : (r.text || "").slice(0, cap);
         t += `\n\n=== ${r.pageSource ? `THE PAGE THE USER IS VIEWING, AS IT IS RIGHT NOW (${r.label || "page"})` : refHead(r)} ===\n${body}`;
       }
       if (m.manage && newest) t += `\n\n=== OPEN TABS ===\n${tabListText(tabSnap)}\n\n${TABS_PROTOCOL}`;
@@ -5001,18 +5015,20 @@
       }
       const apple = provider() === "apple";
       const pageOn = !!(page && !page.none && !lastU?.pageSkipped && (includePage || (lastU?.refs || []).some((r) => r.pageSource)));
+      const puzzle = pageOn && isPuzzlePage(page);
       // a game board on the page, worked out in code (letters placed, ruled out, still possible)
       const game = !resuming && pageOn ? gameHints(page.text) : "";
       const gameNote = game ? `(${game})` : "";
       // the page's links, most relevant to this request first. On the small model the links get their own share of the
       // window: they used to sit after the page text and were cut off by its limit, so the model never saw them.
       // (follow-up turns carry the page as its removable card instead, so the links stay for as long as the page does)
-      const linksOn = !!(pageOn && page.links?.length);
+      const linksOn = !!(pageOn && page.links?.length && !(apple && puzzle)); // (a puzzle's links are menus and articles about it: noise in a small window)
       const linkTxt = linksOn ? linksPrompt(page.links, req, apple ? (webCtx ? 420 : 760) : 7000, apple ? 8 : 40, apple) : "";
       const pageBlock = (includePage ? `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${ctx}${linkTxt}` : linkTxt.trim()) + (gameNote ? "\n\n" + gameNote : "");
       if (apple) {
         const upto = resuming ? convo : convo.slice(0, convo.lastIndexOf(lastU));
         const system = systemPrompt() + leadNote + (lastU?.web ? "" : noWebNote) +
+          (puzzle ? `\n\nThe user is playing ${dailyGame(page) || "a puzzle"} on this page. Work from the board on the page and from the facts worked out in code, which are certain. When they ask for help or a hint, give one hint that moves them forward (a letter, a position, a theme, or what a word means) without saying the answer unless they ask for it outright, and make it different from any hint you've already given.` : "") +
           (soft ? "\n\nThis is an ordinary, harmless request about a web page the user is reading. If the page touches on sensitive subjects, stay factual and neutral and simply help with what was asked." : "");
         const calc = resuming ? "" : calcHints(req);
         const fit = (text, limit) => text.length <= limit ? text : text.slice(0, Math.max(0, limit - 44)) + "\n[…context shortened for the on-device model]";
@@ -5028,7 +5044,7 @@
         const make = () => {
           const transcript = tfull.length <= cap.chat ? tfull : "…" + tfull.slice(-cap.chat);
           const body = !includePage ? "" : deep ? `=== PAGE THE USER IS VIEWING (notes from reading all of it) ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${deep}`
-            : `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${soft || ctx.length > cap.page ? fitPage(page.text, Math.max(600, cap.page - 120), req) : ctx}`;
+            : `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${soft || ctx.length > cap.page || puzzle ? fitPage(puzzle ? leanBoard(page.text) : page.text, Math.max(600, cap.page - 120), req) : ctx}`;
           const pageContext = includePage ? fit(body, Math.max(FLOOR.page, cap.page - linkTxt.length)) + linkTxt : linkTxt.trim();
           const webContext = webCtx ? fit(webCtx.text, cap.web) : "";
           const ask = resuming ? "Continue your previous answer exactly where it stopped, without repeating it." : userText(lastU || { content: req }, true, cap.ask);
@@ -5053,7 +5069,7 @@
         return {
           system, pageBlock: "", web: false,
           // everything the answer may legitimately draw on, kept whole (not cut to the window) so the answer can be checked against it
-          evidence: ((pageOn && page.text) || deep || webCtx?.sources?.length) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, built.transcript, calc, game].join("\n"), sources: webCtx?.sources || [] } : null,
+          evidence: puzzle && !webCtx ? null : ((pageOn && page.text) || deep || webCtx?.sources?.length) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, built.transcript, calc, game].join("\n"), sources: webCtx?.sources || [] } : null,
           messages: [{ role: "user", content: built.content }],
         };
       }
@@ -5433,11 +5449,13 @@
           if (offPage.length) block.insertBefore(h("div", { className: "dia-note", textContent: "That address isn't a link on this page, so I haven't opened it. Press the globe if you'd like me to go online." }), answerEl);
           // High and Max read most of a page's links, not just two or three: when the request is about the links in general ("what do
           // these links say", "read the sources"), or it asks about a page that is mostly links (a front page, a roundup)
-          const wideLinks = effort() >= 3 && !rawIntent.urls.length && !rawIntent.ord.length && !!searchPage?.links?.length &&
+          const puzzle = isPuzzlePage(searchPage);
+          const wideLinks = !puzzle && effort() >= 3 && !rawIntent.urls.length && !rawIntent.ord.length && !!searchPage?.links?.length &&
             (intent.textWants || (isLinkHub(searchPage) && (ABOUT_PAGE.test(askText) || /\b(?:what'?s|anything|stories|articles|posts|headlines|news)\b/i.test(askText))));
           if (wideLinks) intent.wants = intent.textWants = true;
           const linkSearch = intent.wants;
-          const skipRouter = !linkSearch && !canWeb && (askText.trim().length < 6 || ABOUT_PAGE.test(askText));
+          // (on a puzzle without the globe, the page's links are only opened when you ask for them outright)
+          const skipRouter = !linkSearch && !canWeb && (puzzle || askText.trim().length < 6 || ABOUT_PAGE.test(askText));
           const runFallback = async () => {
             if (skipRouter) return;
             const apple = provider() === "apple";
@@ -5563,7 +5581,7 @@
           }
           // High effort on the small on-device model: read the whole page in parts, keep notes for this question
           let deep = null;
-          if (provider() === "apple" && effort() >= 3 && !prior && lastU === firstU && lastU?.pageContext !== false && page && !page.none && page.text.length > chunkSize() * 1.3) {
+          if (provider() === "apple" && effort() >= 3 && !prior && lastU === firstU && lastU?.pageContext !== false && page && !page.none && !puzzle && page.text.length > chunkSize() * 1.3) {
             const ds = flow.begin("Reading the whole page in parts", { kind: "read", done: "Read the whole page" });
             try { deep = (await deepRead(lastU?.content || pref("prompt", DEFAULT_PROMPT), page.text, signal, (i, n) => ds.set(`Reading the page in parts (${i}/${n})`))) || null; }
             catch (e) { if (signal.aborted) throw e; deep = null; }
@@ -5631,7 +5649,7 @@
                 // Apple's safety filter refused: try once more with a leaner, neutral request
                 if (!soft && isRefusal(said)) { unsay(at); soft = true; continue; }
                 // High and Max: what you just watched stream is the draft; check it, and replace it only if something was wrong
-                if (effort() >= 3 && said && !isRefusal(said)) {
+                if (effort() >= 3 && said && !isRefusal(said) && reqNow.evidence) { // (nothing to check against: a hint on a puzzle)
                   clearTimeout(paintTimer); paintTimer = null;
                   if (acc.length > shown) paint();
                   const fixed = await checkAndFix(reqNow, said, signal, setStatus, effort() >= 4 ? 2 : 1);

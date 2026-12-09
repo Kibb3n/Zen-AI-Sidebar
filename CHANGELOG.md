@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.1
+
+**Puzzles on Apple Intelligence**
+- **Help comes from the board.** On NYT games (Wordle, Connections, Spelling Bee, Strands, the Mini…) and any page with a board it recognises, asking for help no longer goes through the page's links first. Links like "Wordle Review" or "How to play" share words with any question about the game, so it spent an extra on-device call looking through them and sometimes answered from them instead of from your board. Links are still opened if you ask for them outright, and the globe still searches the web.
+- **Follow-ups keep the board.** "Is it SLATE?" or "I'm stuck" used to be judged not about the page (none of their words are on it) and were answered without it.
+- **Hints aren't checked away.** At Medium effort and above, the check that removes anything the page doesn't say stripped the clue out of a hint, since a hint is by design something the page doesn't say. It's skipped on puzzles unless the answer used a web search. High no longer reads a puzzle page in parts either.
+- **A leaner prompt.** Once a Wordle board has been worked out in code, its raw tiles and keys are left out of the on-device prompt, along with the page's links, which leaves more of the small window for the board and your question. The model is told it's helping with a puzzle: one hint at a time, different from the last, and not the answer unless you ask.
+- At High and Max, the fact-check no longer runs when there's nothing to check against (no page or sources), where it could remove correct parts of an answer.
+
 ## 1.8.0
 
 **Smoother**
