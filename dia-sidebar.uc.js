@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.9.1";
+  const VERSION = "1.9.2";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -2703,6 +2703,10 @@
     }
     let sawTool = false, toolIdx = -1, toolBuf = "";
     const results = [], cited = [];
+    // AFM Server answers with a stand-in when the on-device model fails (the request was too long for its window, Apple Intelligence
+    // isn't ready, and so on): a normal reply starting "(Local fallback)" that echoes the last line of the prompt. It was shown as the
+    // answer. The start of an AFM reply is held back until it can't be that, and the stand-in becomes an error the caller can retry.
+    let held = prov === "apple" ? "" : null;
     const calls = []; // OpenAI-style tool calls (AFM's structured replies), assembled from their streamed pieces
     let cflags = prov === "anthropic" ? claudeFlags(model(), req.quick) : null;
     for (let tryNo = 0; ; tryNo++) {
@@ -2741,9 +2745,16 @@
         }
         const rs = dl.reasoning_content || dl.reasoning;
         if (rs) yield { t: "think", d: rs };
-        if (dl.content) yield { t: "text", d: dl.content };
+        if (dl.content) {
+          if (held === null) { yield { t: "text", d: dl.content }; continue; }
+          held += dl.content;
+          if (AFM_STANDIN.test(held)) throw afmStandIn();
+          if (held.length < 16 && AFM_STANDIN_START.startsWith(held.trimStart())) continue; // could still be the stand-in
+          yield { t: "text", d: held }; held = null;
+        }
       }
     }
+    if (held) { if (AFM_STANDIN.test(held)) throw afmStandIn(); yield { t: "text", d: held }; held = null; }
     break;
     } catch (e) {
       if (!started && !signal?.aborted) {
@@ -2759,6 +2770,8 @@
     if (src.length) yield { t: "sources", d: src.slice(0, 8) };
   }
 
+  const AFM_STANDIN_START = "(Local fallback)", AFM_STANDIN = /^\s*\(Local fallback\)/i;
+  const afmStandIn = () => Object.assign(new Error("Apple Intelligence couldn't answer this one: the on-device model stopped without an answer. That usually means the request was too long for it, or Apple Intelligence is still getting ready. Try again, or ask something shorter."), { afmStandIn: true });
   // Sent with every AFM request that has no real tools of its own, so AFM Server's built-in shell and file tools stay off.
   const NO_TOOLS = { type: "function", function: { name: "no_tools_here", description: "Placeholder only: this chat has no tools. Never call it. Always answer the user directly in plain text.", parameters: { type: "object", properties: {} } } };
   const PLAIN_TEXT_NUDGE = "\n\n(There are no tools in this chat. Write your reply as plain text.)";
@@ -2787,7 +2800,7 @@
         else if (ev.t === "tool" && ev.d.name === tool.function.name && ev.d.args && typeof ev.d.args === "object") args = ev.d.args;
       }
     } catch (e) {
-      if (signal?.aborted || e.name === "AbortError") throw e;
+      if (signal?.aborted || e.name === "AbortError" || e.afmStandIn) throw e;
       return { args: null, text: await askOnce(system, text, signal, true) }; // the server refused tools: plain text instead
     }
     return { args, text: acc };
@@ -5292,7 +5305,7 @@
     // soft: a second try after Apple's safety filter refused a harmless request. The same request goes out with less around it
     // (no earlier chat, only the passages of the page that matter, a neutral framing), since what trips the filter is usually
     // something on the page (a news story, a crime novel) rather than the question.
-    function buildRequest(resuming, webCtx, deep, lead, queryHint = "", soft = false) {
+    function buildRequest(resuming, webCtx, deep, lead, queryHint = "", soft = false, tight = false) {
       const lastU = [...convo].reverse().find((m) => m.role === "user");
       const firstU = convo.find((m) => m.role === "user");
       const firstTurn = lastU === firstU;
@@ -5338,7 +5351,10 @@
         // the 4,096-token window and leave the answer no room. Now the parts start at their usual size and, if the total is
         // still too big, the earlier chat shrinks first, then the search results, then the page, then the attachments.
         // Tokens are estimated at 3.2 characters each, on the safe side for English with markup.
-        const LIMIT = 3000, toks = (str) => Math.ceil(str.length / 3.2);
+        // A board or an answer list ("1A ABBA, 4A …", "Letters drawn on the board: A B C") is mostly one-letter tokens, so it is also
+        // counted piece by piece (a short word, up to three digits, a symbol) and the larger count is used. After AFM Server gave up on
+        // a request (tight), the retry is given a lot more room.
+        const LIMIT = tight ? 2100 : 3000, toks = (str) => Math.max(Math.ceil(str.length / 3.2), (String(str).match(/[A-Za-z]{1,7}|\d{1,3}|[^\sA-Za-z\d]/g) || []).length);
         // many linked pages: they are the material now, so they get most of the room and the page (mostly a list of links) less
         let cap = webCtx?.many ? { chat: 800, web: 5200, page: 1000, ask: 3600 } : { chat: webCtx ? 1000 : 1600, web: 3000, page: (webCtx ? 2200 : 4200) * (soft ? 0.6 : 1), ask: 3600 };
         const FLOOR = { chat: 300, web: webCtx?.many ? 3000 : 1200, page: webCtx?.many ? 600 : 900, ask: 1500 };
@@ -5895,7 +5911,7 @@
           }
           const setStatus = (t) => flow.begin(t, { kind: "refine", done: /^Draft/.test(t) ? "Drafted an answer" : /^Correct/.test(t) ? "Corrected the answer" : "Checked the facts" });
           let evidenceNow = null; // what this answer can be checked against (small model only)
-          let soft = false, plain = false; // retries: after a safety refusal (leaner request), after a tool call instead of text
+          let soft = false, plain = false, tight = false; // retries: after a safety refusal (leaner request), after a tool call instead of text, after AFM Server gave up (shorter request)
           // take back text that was already shown (a refusal that is about to be retried)
           const unsay = (at) => {
             clearTimeout(paintTimer); paintTimer = null;
@@ -5907,11 +5923,11 @@
           for (let attempt = 0; ; attempt++) {
             const at = acc.length; // where this attempt's text starts
             try {
-              let reqNow = buildRequest(!!prior, webCtx, deep, lead, queryHint, soft);
+              let reqNow = buildRequest(!!prior, webCtx, deep, lead, queryHint, soft, tight);
               if (plain) reqNow = { ...reqNow, messages: reqNow.messages.map((m, i, all) => i === all.length - 1 && typeof m.content === "string" ? { ...m, content: m.content + PLAIN_TEXT_NUDGE } : m) };
               evidenceNow = reqNow.evidence || null;
               if (reqNow.web && reqNow.forceWeb) flow.begin("Searching the web", { kind: "search", ico: "globe", done: "Searched the web" });
-              else if (soft) flow.begin("Trying again", { kind: "misc", quiet: true });
+              else if (soft || tight) flow.begin("Trying again", { kind: "misc", quiet: true });
               else flow.wait();
               let calledTool = false;
               for await (const ev of streamLLM(reqNow, signal)) {
@@ -5972,6 +5988,7 @@
               // automatic search was refused (plan, region, model): answer without it, and don't offer that tool again
               if (e.webUnavailable && attempt === 0 && !acc && !prior) { searchBroken.add(provider()); continue; }
               if (provider() === "apple" && !soft && !signal.aborted && e.name !== "AbortError" && isGuardrailError(e)) { unsay(at); soft = true; continue; }
+              if (e.afmStandIn && !tight && !signal.aborted) { unsay(at); tight = true; continue; } // AFM Server gave up: once more, shorter
               throw e;
             }
           }

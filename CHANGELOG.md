@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.2
+
+- **No more "(Local fallback)" echoes as answers.** When Apple's on-device model fails, AFM Server sends back a stand-in reply that repeats the last line of the request ("(Local fallback) Apple Intelligence unavailable: returning a synthetic response…"), and it was shown as the answer. It's now caught before anything appears. The sidebar tries once more with a much shorter request. If that fails too, it says plainly that Apple Intelligence couldn't answer, with a Retry button.
+- **Requests fit the on-device window more reliably.** Puzzle boards and answer lists ("1A ABBA, 4A …") are mostly one-letter pieces, which the size estimate undercounted, so a puzzle question with web results could overflow the 4,096-token window. They're now counted piece by piece.
+
 ## 1.9.1
 
 - **⌘E no longer slides out the tab sidebar.** In compact mode, opening the chat also brought out Zen's tab sidebar and kept it out while the chat was open. Zen shows that sidebar while anything in it is marked "open", and with the single toolbar the chat's URL-bar button (marked open while the chat shows) sits inside it. The button now marks itself in a way Zen doesn't watch.
