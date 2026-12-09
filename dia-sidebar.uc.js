@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.9.0";
+  const VERSION = "1.9.1";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -740,8 +740,8 @@
    It is drawn as a mask filled with Zen's toolbar text colour (white in dark spaces), so it does not depend on
    context-fill working, and it can't pick up any other colour. Hidden until you hover the URL bar. */
 #dia-sidebar-urlbar { margin-inline: 1px; }
-#dia-sidebar-urlbar:not([open]) { opacity: 0; transition: opacity 0.15s; }
-#urlbar:hover #dia-sidebar-urlbar, #urlbar[focused] #dia-sidebar-urlbar, #dia-sidebar-urlbar:hover, #dia-sidebar-urlbar[open] { opacity: 1; }
+#dia-sidebar-urlbar:not([dia-on]) { opacity: 0; transition: opacity 0.15s; }
+#urlbar:hover #dia-sidebar-urlbar, #urlbar[focused] #dia-sidebar-urlbar, #dia-sidebar-urlbar:hover, #dia-sidebar-urlbar[dia-on] { opacity: 1; }
 #dia-sidebar-urlbar .urlbar-icon {
   list-style-image: none !important;
   width: 16px; height: 16px; box-sizing: border-box;
@@ -749,9 +749,9 @@
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512' fill='black'%3E%3Cpath d='M 398,81.84 A 227.4,227.4 0 0 0 255.82,32 C 194.9,32 138,55.47 95.46,98.09 54.35,139.33 31.82,193.78 32,251.37 a 215.66,215.66 0 0 0 35.65,118.76 l 0.19,0.27 c 0.28,0.41 0.57,0.82 0.86,1.22 0.29,0.4 0.65,0.92 0.73,1.05 l 0.22,0.4 c 1.13,2 2,4.44 1.23,6.9 l -18.42,66.66 a 29.13,29.13 0 0 0 -1.2,7.63 25.69,25.69 0 0 0 25.57,25.74 29.44,29.44 0 0 0 10.45,-2.29 l 67.49,-24.36 0.85,-0.33 a 14.75,14.75 0 0 1 5.8,-1.15 15.12,15.12 0 0 1 5.37,1 c 1.62,0.63 16.33,6.26 31.85,10.6 12.9,3.6 39.74,9 60.77,9 59.65,0 115.35,-23.1 156.83,-65.06 C 457.36,365.77 480,310.42 480,251.49 a 213.5,213.5 0 0 0 -4.78,-45 C 464.88,157.87 437.46,113.59 398,81.84 Z M 87.48,380 Z M 160,288 a 32,32 0 1 1 32,-32 32,32 0 0 1 -32,32 z m 96,0 a 32,32 0 1 1 32,-32 32,32 0 0 1 -32,32 z m 96,0 a 32,32 0 1 1 32,-32 32,32 0 0 1 -32,32 z'/%3E%3C/svg%3E"); mask-repeat: no-repeat; mask-position: center; mask-size: 16px 16px;
   opacity: 0.9; transition: opacity 0.15s;
 }
-#dia-sidebar-urlbar:hover .urlbar-icon, #dia-sidebar-urlbar[open] .urlbar-icon { opacity: 1; }
+#dia-sidebar-urlbar:hover .urlbar-icon, #dia-sidebar-urlbar[dia-on] .urlbar-icon { opacity: 1; }
 /* while the sidebar is open: a neutral highlight behind the (still white) icon */
-#dia-sidebar-urlbar[open] { background-color: color-mix(in srgb, var(--toolbar-color, currentColor) 14%, transparent); border-radius: var(--urlbar-icon-border-radius, 6px); }
+#dia-sidebar-urlbar[dia-on] { background-color: color-mix(in srgb, var(--toolbar-color, currentColor) 14%, transparent); border-radius: var(--urlbar-icon-border-radius, 6px); }
 #dia-sidebar-urlbar[disabled] .urlbar-icon { opacity: 0.3 !important; }
 #dia-sidebar-urlbar[nudge] { animation: dia-nudge 0.35s; }
 @keyframes dia-nudge { 20%, 60% { transform: translateX(-2px); } 40%, 80% { transform: translateX(2px); } }
@@ -7051,7 +7051,9 @@
   let urlBtn = null, btnTimer = null;
   function syncButton() {
     try {
-      urlBtn?.toggleAttribute("open", !!current()?.visible);
+      // not "open": in compact mode Zen shows the tab sidebar while anything in it has an open attribute, and with the single toolbar
+      // the URL bar (and this button) is in the tab sidebar, so opening the chat used to slide the tabs out too
+      urlBtn?.toggleAttribute("dia-on", !!current()?.visible);
       const ok = tabHasPage(gBrowser.selectedTab);
       urlBtn?.toggleAttribute("disabled", !ok);
       urlBtn?.setAttribute("tooltiptext", ok ? `Chat with this page (${SHORTCUT})` : "Open a web page to chat with it");

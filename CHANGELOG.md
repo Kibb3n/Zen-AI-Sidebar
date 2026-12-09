@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1
+
+- **⌘E no longer slides out the tab sidebar.** In compact mode, opening the chat also brought out Zen's tab sidebar and kept it out while the chat was open. Zen shows that sidebar while anything in it is marked "open", and with the single toolbar the chat's URL-bar button (marked open while the chat shows) sits inside it. The button now marks itself in a way Zen doesn't watch.
+
 ## 1.9.0
 
 **Knows what it's reading.** The page reader picks up more, and on Apple Intelligence each kind of page gets help fitted to it: the right part of the page, the right checks, and a line telling the model what it's looking at. If you're curious, the Browser Console says what each page was treated as.
