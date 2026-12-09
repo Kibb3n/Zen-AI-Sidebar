@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0
+
+**Notion**
+- **Reads Notion pages properly.** A Notion page is read through Notion itself, with your signed-in session: all of it, not just the part on screen, with its headings, lists, to-dos, toggles, quotes, code, tables, and a database row's properties. If Notion can't be reached, the page on screen is read block by block instead.
+- **Goes between pages.** Subpages, links to pages and pages mentioned in the text come back as links the sidebar can open. Ask about something that lives on a subpage and it opens that page. If the page it opened lists an even closer match, it goes on to that one, up to two more steps, without an extra model call. Pages it found earlier in the chat can be opened later ("open the hiring plan"). Before, a link to another Notion page opened an empty shell. Gemini and Claude follow Notion subpages too.
+
+**Long pages on Apple Intelligence**
+- **Read in parts, then answered from notes.** A page too long for the on-device model is split into parts. Each part gets its own small request for the notes that matter to your question, three at a time, and the answer is written from those notes instead of from whichever passages fit. Medium now does this for pages well over what fits (four parts at most); High and Max did already. When there are many notes, they're merged in one more pass so none are cut off.
+- **A better retry.** If AFM Server gives up on a request that held a long page, the retry reads the page in parts first.
+
 ## 1.9.2
 
 - **No more "(Local fallback)" echoes as answers.** When Apple's on-device model fails, AFM Server sends back a stand-in reply that repeats the last line of the request ("(Local fallback) Apple Intelligence unavailable: returning a synthetic response…"), and it was shown as the answer. It's now caught before anything appears. The sidebar tries once more with a much shorter request. If that fails too, it says plainly that Apple Intelligence couldn't answer, with a Retry button.

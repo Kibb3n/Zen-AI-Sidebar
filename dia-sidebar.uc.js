@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.9.2";
+  const VERSION = "1.10.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -1102,7 +1102,7 @@
   const MAIL_APP = /^https?:\/\/(?:mail\.google\.com|outlook\.(?:live|office|office365)\.com|outlook\.cloud\.microsoft|mail\.proton\.me|mail\.yahoo\.com|mail\.aol\.com|(?:app|www)\.fastmail\.com|app\.hey\.com|app\.tuta\.com|mail\.zoho\.(?:com|eu|in|com\.au)|(?:www\.)?icloud\.com\/(?:#)?mail)\b/i;
   // a discussion: a post and replies from different people (keep in step with THREADS in readPageDom)
   const THREAD_SITE = /^https?:\/\/(?:[\w-]+\.)*(?:reddit\.com|news\.ycombinator\.com|x\.com|twitter\.com|bsky\.app|threads\.(?:net|com)|lobste\.rs|tildes\.net|stackoverflow\.com|stackexchange\.com|superuser\.com|serverfault\.com|askubuntu\.com|mathoverflow\.net)\//i;
-  // video | puzzle | mail | pdf | recipe | product | job | event | place | thread | code | "" (an ordinary page)
+  // video | puzzle | mail | pdf | recipe | product | job | event | place | notion | thread | code | "" (an ordinary page)
   function pageKind(p) {
     if (!p || p.none) return "";
     if (p.youtube) return "video";
@@ -1111,6 +1111,7 @@
     if (p.pdf) return "pdf";
     const kinds = dataKinds(p.text);
     for (const k of ["recipe", "product", "job", "event", "place"]) if (kinds.includes(k)) return k;
+    if (p.notion || isNotionPage(p.url)) return "notion";
     if (THREAD_SITE.test(p.url || "")) return "thread";
     if (/(?:^|\n)```\n/.test(p.text || "")) return "code";
     return "";
@@ -1139,6 +1140,7 @@
       place: "This page is about a place (a restaurant, shop or venue), and its address, hours and rating from the site's own data come first. Copy them exactly.",
       code: "The page contains code, shown in ``` blocks exactly as it is on the page. Quote code, names and error messages exactly. A short code block in your answer is fine, even though you otherwise write in paragraphs.",
       pdf: "The page is a PDF document.",
+      notion: "This is a page in the user's Notion workspace. Lines starting [Page] or [Link to page] are its subpages and linked pages: their contents are only known if they were opened and appear below. If the answer is probably on one that wasn't opened, say which page to look at.",
     };
     let s = notes[kind] ? "\n\n" + notes[kind] : "";
     // the finished text alone, ready to paste ("Here's a reply:" had to be deleted every time). Proofreading keeps its list of changes.
@@ -1541,7 +1543,35 @@
     const parts = [];
     // Also read: table rows (a Wikipedia infobox, a spec sheet, standings: they weren't read at all), definition lists (spec sheets),
     // h4 headings, and code, which keeps its line breaks (it used to be squashed onto one line).
-    for (const el of root.querySelectorAll("h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd,.commtext,.toptext")) {
+    // Notion: every block is a <div data-block-id>, with no <p> or <li>, so the page is read block by block, in order, with its kind
+    const notionBody = /(?:^|\.)notion\.(?:so|com|site)$/.test(host) ? doc.querySelector(".notion-page-content") : null;
+    if (notionBody) {
+      const head = doc.querySelector(".notion-frame h1, .notion-page-controls + div h1, h1[placeholder]");
+      if (head && clean(head.textContent)) parts.push(clean(head.textContent));
+      for (const b of notionBody.querySelectorAll("[data-block-id]")) {
+        const cls = String(b.className || "");
+        let depth = 0;
+        for (let p = b.parentElement; p && p !== notionBody; p = p.parentElement) if (p.hasAttribute && p.hasAttribute("data-block-id")) depth++;
+        const ind = "  ".repeat(depth);
+        if (/notion-table-block/.test(cls)) {
+          for (const tr of b.querySelectorAll("tr")) { const cells = [...tr.children].map((c) => clean(c.textContent)); if (cells.some(Boolean)) parts.push(cells.join(" | ")); }
+          continue;
+        }
+        if (b.parentElement && b.parentElement.closest(".notion-table-block")) continue;
+        const leaf = [...b.querySelectorAll("[data-content-editable-leaf], [contenteditable]")].find((x) => x.closest("[data-block-id]") === b);
+        let t = leaf ? clean(leaf.innerText || leaf.textContent) : "";
+        if (/notion-(?:page|alias)-block/.test(cls)) { t = clean(b.innerText || b.textContent); if (t) parts.push(ind + "[Page] " + t); continue; }
+        if (/notion-code-block/.test(cls) && leaf) { parts.push("```\n" + String(leaf.innerText || leaf.textContent || "").trim().slice(0, 6000) + "\n```"); continue; }
+        if (!t) continue;
+        const box = b.querySelector("input[type=checkbox], [role=checkbox]");
+        const done = box && (box.checked || box.hasAttribute("checked") || box.getAttribute("aria-checked") === "true");
+        parts.push(/notion-header-block/.test(cls) ? "# " + t : /notion-sub_sub_header-block/.test(cls) ? "### " + t : /notion-sub_header-block/.test(cls) ? "## " + t
+          : /notion-bulleted_list-block/.test(cls) ? ind + "- " + t : /notion-numbered_list-block/.test(cls) ? ind + "1. " + t
+          : /notion-to_do-block/.test(cls) ? ind + (done ? "[x] " : "[ ] ") + t : /notion-toggle-block/.test(cls) ? ind + "▸ " + t
+          : /notion-quote-block/.test(cls) ? ind + "> " + t : ind + t);
+      }
+    }
+    for (const el of (notionBody ? [] : root.querySelectorAll("h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd,.commtext,.toptext"))) {
       if (el.closest(skip)) continue;
       const tag = el.localName;
       if (tag === "p" && el.closest(".commtext, .toptext")) continue; // read with its whole comment below
@@ -2086,6 +2116,20 @@
     // A PDF open in Firefox's viewer: the viewer only has the text of the few pages it has drawn so far, so the file itself is read
     // (up to 40 pages). If that fails (a sign-in, a very large file), what the viewer shows is read as before.
     if (isPdfTab(browser, url)) { const pdf = await readPdfTab(browser, url); if (pdf) return pdf; }
+    // a Notion page: all of it from Notion (what's on screen may be only the part drawn so far), with its subpages and linked pages as
+    // links, followed by the links on screen (the sidebar's page tree); what's on screen is the fallback
+    const dom = await readDomPage(browser, url).catch(() => null);
+    if (isNotionPage(url)) {
+      const n = await readNotion(url).catch(() => null);
+      if (n?.ok) {
+        const have = new Set(n.links.map((l) => l.url));
+        return { title: n.title, url, text: n.text, links: [...n.links, ...(dom?.links || []).filter((l) => !have.has(l.url))].slice(0, 160), notion: true };
+      }
+    }
+    if (dom?.text) return dom;
+    throw new Error("Zen could not read this page's text. Try selecting the relevant text and attaching it to your message.");
+  }
+  async function readDomPage(browser, url) {
     try {
       const doc = browser.contentDocument;
       const text = doc?.body ? extractFromDocument(doc) : "";
@@ -2115,7 +2159,7 @@
     } catch (e) {
       console.warn("[dia-sidebar] frame script page read failed", e);
     }
-    throw new Error("Zen could not read this page's text. Try selecting the relevant text and attaching it to your message.");
+    return null;
   }
 
   // ---------- offline extractive summarizer ----------
@@ -3365,6 +3409,154 @@
     };
   };
   const pageMemo = memo(60, 20 * 60000), searchMemo = memo(40, 10 * 60000);
+  // ----- Notion -----
+  // Notion draws its pages in its app, so fetching one returns an empty shell and following a link to another Notion page read nothing.
+  // Pages are read instead through the API Notion's own app uses, with your signed-in session (a private workspace page reads like a
+  // public one), block by block: headings, lists, to-dos, toggles, quotes, callouts, code, simple tables, a database row's properties,
+  // and the page's subpages and linked pages, which come back as links the sidebar can open in turn.
+  const NOTION_HOST = /^https?:\/\/(?:(?:www|app)\.)?notion\.(?:so|com)\/|^https?:\/\/[\w-]+\.notion\.site\//i;
+  function notionPageId(url) {
+    if (!NOTION_HOST.test(url || "")) return "";
+    let u;
+    try { u = new URL(url); } catch { return ""; }
+    const find = (str) => {
+      str = String(str || "");
+      const d = str.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+      const h = d ? d[0].replace(/-/g, "") : (str.match(/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/i) || [])[0] || "";
+      return h.toLowerCase();
+    };
+    let path = u.pathname;
+    try { path = decodeURIComponent(path); } catch {}
+    const id = find(u.searchParams.get("p")) || find(path.split("/").pop()) || find(path); // ?p= is a page open in the side peek
+    return id ? `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}` : "";
+  }
+  const isNotionPage = (url) => !!notionPageId(url);
+  function notionUserId(host) { // with several Notion accounts signed in, the API needs to know which one is browsing
+    try { for (const c of Services.cookies.getCookiesFromHost(host.replace(/^www\./, ""), {})) if (c.name === "notion_user_id" && c.value) return c.value; } catch {}
+    return "";
+  }
+  // The page as text, from Notion's record map (the blocks, the databases they belong to and the people they mention).
+  // Exported separately so it can be tested without the network.
+  function notionText(id, rm, origin) {
+    const rec = (table, key) => { const r = rm?.[table]?.[key]; return r?.value?.value || r?.value || null; }; // two response shapes
+    const links = new Map(), missing = new Set(), out = [], seen = new Set();
+    const pageUrl = (pid) => origin + "/" + String(pid).replace(/-/g, "");
+    const abs = (href) => { try { return new URL(href, origin + "/").href; } catch { return href; } };
+    const addLink = (url, title, kind = "in") => { if (url && !links.has(url)) links.set(url, { title: String(title || "Notion page").slice(0, 120), url, kind, section: "", ctx: "", n: 1 }); };
+    const rich = (prop, depth = 0) => (Array.isArray(prop) ? prop : []).map((seg) => {
+      const [t, ann] = Array.isArray(seg) ? seg : [seg];
+      const a = Array.isArray(ann) ? ann : [];
+      const mark = (k) => a.find((x) => Array.isArray(x) && x[0] === k);
+      const p = mark("p"); // a page mentioned in the text
+      if (p && p[1]) { const tb = depth < 2 ? rec("block", p[1]) : null, nm = tb ? rich(tb.properties?.title, depth + 1).trim() : ""; addLink(pageUrl(p[1]), nm || "linked page"); return nm || "a linked page"; }
+      const d = mark("d");
+      if (d) { const x = d[1] || {}; return [x.start_date, x.start_time].filter(Boolean).join(" ") + (x.end_date ? " to " + [x.end_date, x.end_time].filter(Boolean).join(" ") : ""); }
+      const u = mark("u");
+      if (u) { const who = rec("notion_user", u[1]); return "@" + (who?.name || [who?.given_name, who?.family_name].filter(Boolean).join(" ") || "someone"); }
+      const text = String(t ?? "");
+      const l = mark("a");
+      if (l && l[1]) { const href = abs(l[1]); if (isNotionPage(href)) addLink(href, text); else addLink(href, text, "out"); return href === text ? text : `${text} (${href})`; }
+      return text;
+    }).join("");
+    const LISTISH = new Set(["bulleted_list", "numbered_list", "to_do", "toggle", "quote", "callout"]);
+    const walk = (bid, depth) => {
+      if (seen.has(bid) || out.length > 4000) return;
+      seen.add(bid);
+      const b = rec("block", bid);
+      if (!b) { missing.add(bid); return; }
+      if (b.alive === false) return;
+      const t = b.type, text = rich(b.properties?.title).trim(), ind = "  ".repeat(depth);
+      let kids = true;
+      switch (t) {
+        case "header": if (text) out.push("# " + text); break;
+        case "sub_header": if (text) out.push("## " + text); break;
+        case "sub_sub_header": if (text) out.push("### " + text); break;
+        case "bulleted_list": out.push(ind + "- " + text); break;
+        case "numbered_list": out.push(ind + "1. " + text); break;
+        case "to_do": out.push(ind + (/^yes$/i.test(String(b.properties?.checked?.[0]?.[0] || "")) ? "[x] " : "[ ] ") + text); break;
+        case "toggle": out.push(ind + "▸ " + text); break;
+        case "quote": out.push(ind + "> " + text); break;
+        case "callout": out.push(ind + ((b.format?.page_icon || "") + " " + text).trim()); break;
+        case "code": out.push("```\n" + (b.properties?.title || []).map((x) => (Array.isArray(x) ? x[0] : x)).join("") + "\n```"); kids = false; break;
+        case "equation": if (text) out.push(ind + text); break;
+        case "page": case "collection_view_page": out.push(ind + "[Page] " + (text || "Untitled")); addLink(pageUrl(bid), text || "Untitled"); kids = false; break;
+        case "alias": {
+          const to = b.format?.alias_pointer?.id, tb = to ? rec("block", to) : null, nm = tb ? rich(tb.properties?.title).trim() : "";
+          if (to) { out.push(ind + "[Link to page] " + (nm || "a page")); addLink(pageUrl(to), nm || "linked page"); }
+          kids = false; break;
+        }
+        case "bookmark": { const href = String(b.properties?.link?.[0]?.[0] || ""); out.push(ind + "[Bookmark] " + (text || href) + (href && text ? " (" + href + ")" : "")); if (href) addLink(href, text || href, "out"); break; }
+        case "image": case "video": case "file": case "pdf": case "audio": case "embed": { const cap = rich(b.properties?.caption).trim(); if (cap) out.push(ind + `[${t}] ` + cap); kids = false; break; }
+        case "divider": out.push("---"); break;
+        case "table": {
+          const cols = b.format?.table_block_column_order || [];
+          for (const rid of b.content || []) {
+            const r = rec("block", rid);
+            if (!r) { missing.add(rid); continue; }
+            const cells = cols.map((cid) => rich(r.properties?.[cid]).replace(/\s+/g, " ").trim());
+            if (cells.some(Boolean)) out.push(cells.join(" | "));
+          }
+          kids = false; break;
+        }
+        case "collection_view": { const col = rec("collection", b.collection_id), nm = col ? rich(col.name).trim() : ""; out.push(ind + "[Database] " + (nm || "a database")); kids = false; break; }
+        case "transclusion_reference": { const to = b.format?.transclusion_reference_pointer?.id; if (to) walk(to, depth); kids = false; break; }
+        case "column_list": case "column": case "transclusion_container": break;
+        default: if (text) out.push(ind + text);
+      }
+      if (kids && Array.isArray(b.content)) for (const c of b.content) walk(c, LISTISH.has(t) ? depth + 1 : depth);
+    };
+    const root = rec("block", id);
+    if (!root) return null;
+    seen.add(id);
+    const title = rich(root.properties?.title).trim();
+    // a database row: its properties (status, owner, dates…) by their names
+    if (root.parent_table === "collection") {
+      const schema = rec("collection", root.parent_id)?.schema || {};
+      for (const [pid, def] of Object.entries(schema)) {
+        if (pid === "title" || !def?.name) continue;
+        const val = rich(root.properties?.[pid]).replace(/\s+/g, " ").trim();
+        if (val) out.push(`${def.name}: ${val}`);
+      }
+    }
+    for (const c of root.content || []) walk(c, 0);
+    return { title, text: out.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 60000), links: [...links.values()], missing: [...missing] };
+  }
+  async function readNotion(url, signal) {
+    const id = notionPageId(url);
+    if (!id) return { ok: false, status: 0 };
+    const u = new URL(url), origin = u.origin;
+    const c = new AbortController(), timer = setTimeout(() => c.abort(), 12000), onAbort = () => c.abort();
+    signal?.addEventListener("abort", onAbort);
+    const api = async (path, body) => {
+      const headers = { "content-type": "application/json", accept: "application/json" };
+      const uid = notionUserId(u.hostname);
+      if (uid) headers["x-notion-active-user-header"] = uid;
+      const res = await fetch(origin + "/api/v3/" + path, { method: "POST", credentials: "include", headers, body: JSON.stringify(body), signal: c.signal });
+      if (!res.ok) throw Object.assign(new Error("Notion " + res.status), { status: res.status });
+      return res.json();
+    };
+    try {
+      const rm = { block: {}, collection: {}, notion_user: {} };
+      const take = (m) => { for (const k of Object.keys(rm)) Object.assign(rm[k], m?.[k] || {}); };
+      let cursor = { stack: [] };
+      for (let n = 0; n < 5; n++) { // a long page comes in chunks
+        const j = await api("loadPageChunk", { pageId: id, limit: 100, cursor, chunkNumber: n, verticalColumns: false });
+        take(j?.recordMap);
+        if (!j?.cursor?.stack?.length) break;
+        cursor = j.cursor;
+      }
+      let page = notionText(id, rm, origin);
+      if (!page) return { ok: false, status: 404 }; // no access, or not a page
+      if (page.missing.length) { // blocks the chunks left out (deep inside toggles, synced blocks): once more for those
+        try { take((await api("syncRecordValues", { requests: page.missing.slice(0, 100).map((bid) => ({ pointer: { table: "block", id: bid }, version: -1 })) }))?.recordMap); page = notionText(id, rm, origin) || page; } catch (e) { if (signal?.aborted) throw e; }
+      }
+      const text = (page.title ? page.title + "\n\n" : "") + page.text;
+      return text.trim() ? { ok: true, title: page.title || "Notion page", desc: "", text, links: page.links, notion: true } : { ok: false, status: 0 };
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      return { ok: false, status: e.status || 0 };
+    } finally { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); }
+  }
   async function fetchReadable(url, signal, opts = {}) {
     const key = normUrl(url) + "|" + (opts.credentials || "omit");
     const hit = pageMemo.get(key);
@@ -3374,6 +3566,7 @@
     return res;
   }
   async function fetchReadableRaw(url, signal, { ms = 8500, credentials = "omit" } = {}) {
+    if (isNotionPage(url)) { const n = await readNotion(url, signal); if (n.ok) return n; } // otherwise its empty shell, as before
     const c = new AbortController();
     const timer = setTimeout(() => c.abort(), ms);
     const onAbort = () => c.abort();
@@ -3482,6 +3675,7 @@
         if (!pg.ok || !pg.text) throw new Error("unreadable");
         if (pg.title && (!r.title || r.title === hostOf(r.url) || r.title.length < 12)) r.title = pg.title.slice(0, 120);
         r.full = pg.text; r.desc = pg.desc; r.date = pg.date || "";
+        if (pg.links?.length) r.links = pg.links; // a Notion page's subpages and linked pages, to go on from
         chip?.done();
       } catch (e) {
         if (signal?.aborted) throw e; // only the user stopping ends the answer, never one slow page
@@ -3532,8 +3726,13 @@
     if (cur) out.push(cur);
     return out;
   }
+  // the notes from many parts can be more than the answer has room for: merged in one more pass, so nothing is simply cut off
+  const MERGE_SYSTEM =
+    "You combine notes taken from consecutive parts of one web page into one shorter set of notes for a reader with a specific request. " +
+    "Keep every fact, figure, name, date and quote that matters for the request, copied exactly, in page order; drop repeats and anything irrelevant. " +
+    "Plain text, at most 150 words, no preamble.";
   async function deepRead(question, text, signal, tick) {
-    const size = 4200, cap = effort() >= 4 ? 12 : 7;
+    const size = 4200, cap = effort() >= 4 ? 12 : effort() >= 3 ? 7 : 4;
     let parts = splitForReading(text, size);
     if (parts.length > cap) {
       const q = [...new Set(ftokens(question))];
@@ -3553,7 +3752,19 @@
       } catch (e) { if (e.name === "AbortError" || signal?.aborted) throw e; return ""; }
       finally { tick?.(++finished, parts.length); }
     });
-    return notes.filter(Boolean).map((n) => "• " + n).join("\n"); // still in page order
+    let all = notes.filter(Boolean);
+    if (all.join("\n").length > 3600) {
+      const groups = [];
+      for (const n of all) { const g = groups[groups.length - 1]; if (g && g.join("\n").length + n.length < 3200) g.push(n); else groups.push([n]); }
+      all = (await pool(groups, MODEL_PARALLEL, async (g) => {
+        const raw = g.join(" ").slice(0, 1400);
+        try {
+          const out = (await askOnce(MERGE_SYSTEM, `Request: ${String(question).slice(0, 300)}\n\nNotes, in page order:\n${g.map((n) => "• " + n).join("\n")}`, signal, true)).trim();
+          return out && !/^NONE\b/i.test(out) ? out.replace(/\s+/g, " ").slice(0, 1400) : raw;
+        } catch (e) { if (e.name === "AbortError" || signal?.aborted) throw e; return raw; }
+      })).filter(Boolean);
+    }
+    return all.map((n) => "• " + n).join("\n"); // still in page order
   }
   // High and Max on the small on-device model: draft an answer, have a strict checker compare it with the sources claim by claim,
   // and only if it finds problems rewrite the answer to fix them. The rewrite may not add anything or get longer, so effort buys
@@ -4534,6 +4745,8 @@
     let panel, logEl, input, sendBtn, pillsEl, cardsEl, webBtnEl, composerEl, titleEl, modelBtnEl, sheetEl = null, hmenuEl = null, hmenuKind = "";
     let started = false, busy = false, generating = false, stopped = false, closed = false, userHidden = false, wantFocus = false;
     let page = null, convo = [], refs = [], ctrl = null, gen = 0, refSeq = 0, chatId = null, chatTitle = "", pageRefPromoted = false;
+    // links found on Notion pages opened during this chat ("open the Hiring plan page" works after a page that lists it was read)
+    let trail = [];
     const pagePills = new WeakMap(); // user message -> its page pill in the log (dimmed when the page was left out)
     let usePage = true, skill = null, formats = [], manage = false, webOn = false; // webOn: the globe button
     let lastAutoKey = ""; // the page that was last summarized automatically
@@ -5782,7 +5995,9 @@
             if (skipRouter) return;
             const apple = provider() === "apple";
             const cap = apple ? (effort() >= 2 ? 1100 : 780) : 3500;
-            const pageLinks = searchPage?.links || [];
+            const pageLinks = [...(searchPage?.links || []), ...trail.filter((l) => !(searchPage?.links || []).some((x) => sameUrl(x.url, l.url)))];
+            // a Notion page is named by its title (they're all on notion.so)
+            const nameOf = (l) => (isNotionPage(l.url) ? (l.title || "Notion page").slice(0, 40) : hostOf(l.url) || l.title);
             try {
               let picks = [], query = "", alt = "", say = "";
               // 1) cheap local pass: explicit URLs, "the third source", a link named in the question, keyword overlap
@@ -5823,13 +6038,25 @@
                 newPhase();
               }
               if (picks.length) {
-                const step = flow.begin(picks.length === 1 ? `Opening ${hostOf(picks[0].url) || picks[0].title}` : `Opening ${picks.length} linked pages`, { kind: "read", ico: "globe", pill: picks.length === 1 ? "Reading a link" : "Reading links" });
-                const chips = picks.map((l) => step.chip({ url: l.url, label: hostOf(l.url) || l.title }));
+                const step = flow.begin(picks.length === 1 ? `Opening ${nameOf(picks[0])}` : `Opening ${picks.length} linked pages`, { kind: "read", ico: "globe", pill: picks.length === 1 ? "Reading a link" : "Reading links" });
+                const chips = picks.map((l) => step.chip({ url: l.url, label: nameOf(l) }));
                 // with many pages, each gets its share of the window, so the last ones aren't simply cut off
                 const many = picks.length > 4, perLink = many ? (apple ? Math.max(160, Math.floor(4800 / picks.length) - 100) : Math.max(900, Math.floor(30000 / picks.length))) : cap;
                 const results = await readLinkPages(picks, signal, { cap: perLink, many, query: askText, chips, step, notes: apple && effort() >= 2 });
+                // Notion: a page opened here may list the subpage that has the answer (a project page and its "Hiring plan"). When one of
+                // its links clearly matches the request, that one is opened too, up to two more hops, with no extra model call.
+                const isRead = (u) => results.some((x) => sameUrl(x.url, u)) || (searchPage?.url && sameUrl(searchPage.url, u));
+                for (let hop = 0; hop < 2 && !wideLinks; hop++) {
+                  const onward = results.filter((r) => r.links && !r.hopped).flatMap((r) => { r.hopped = true; return r.links.filter((l) => isNotionPage(l.url)).map((l) => ({ ...l, section: r.title })); });
+                  const next = rankLinks(onward.filter((l) => !isRead(l.url)), askText).filter((l) => l.s >= 5).slice(0, 2);
+                  if (!next.length) break;
+                  step.set(next.length === 1 ? `Going on to ${nameOf(next[0])}` : `Going on to ${next.length} more pages`);
+                  results.push(...await readLinkPages(next, signal, { cap: perLink, many, query: askText, chips: next.map((l) => step.chip({ url: l.url, label: nameOf(l) })), step, notes: apple && effort() >= 2 }));
+                }
+                for (const r of results) for (const l of r.links || []) if (isNotionPage(l.url) && !trail.some((x) => sameUrl(x.url, l.url))) trail.push({ ...l, section: r.title });
+                trail = trail.slice(-200);
                 const ok = results.filter((r) => !r.failed).length;
-                step.done(ok === results.length ? (ok === 1 ? `Read ${hostOf(results[0].url) || "the page"}` : `Read ${ok} linked pages`) : `Read ${ok} of ${results.length} linked pages`);
+                step.done(ok === results.length ? (ok === 1 ? `Read ${nameOf(results[0]) || "the page"}` : `Read ${ok} linked pages`) : `Read ${ok} of ${results.length} linked pages`);
                 const from = searchPage?.title || "the current page";
                 if (ok || !canWeb) {
                   webCtx = { text: webBlock("from " + from, results, perLink, true), sources: sourceTexts(results), many };
@@ -5891,7 +6118,8 @@
           };
           // the globe (web + links) or, without it, the links on the loaded page; the built-in search tool of Gemini/Claude only ever runs with the globe
           const wantsSearch = !prior && (canWeb || linkSearch || (!lastU?.fromSkill && !!searchPage?.links?.length));
-          if (wantsSearch && (linkSearch || !isNative() || (canWeb && (ownSearch() || searchBroken.has(provider()))))) await runFallback();
+          // (on a Notion page every model may go on to its subpages: Gemini and Claude can't open a Notion page themselves)
+          if (wantsSearch && (linkSearch || !isNative() || (kind === "notion" && !canWeb) || (canWeb && (ownSearch() || searchBroken.has(provider()))))) await runFallback();
           // Gemini/Claude run their own search tool, so first write the query from the whole conversation and hand it over
           let queryHint = "";
           if (wantsSearch && canWeb && !linkSearch && isNative() && !ownSearch() && !searchBroken.has(provider()) && (convo.length > 1 || searchPage?.title)) {
@@ -5901,14 +6129,19 @@
               if (c) { queryHint = c.query; qs.done(`Search query: “${c.query}”`); } else qs.drop();
             } catch (e) { if (signal.aborted) throw e; qs.drop(); }
           }
-          // High effort on the small on-device model: read the whole page in parts, keep notes for this question
+          // On the small on-device model, a page too long for its window is read in parts: each part gets its own short request for
+          // notes that matter to the question (three at a time), and the answer is written from the notes, instead of from whichever
+          // passages fit. High and Max always do it for a long page; Medium when the page is well over what fits (four parts at most);
+          // and any effort does it after AFM Server gave up on a request that held the page itself.
           let deep = null;
-          if (provider() === "apple" && effort() >= 3 && !prior && lastU === firstU && lastU?.pageContext !== false && page && !page.none && !puzzle && !writing && page.text.length > chunkSize() * 1.3) {
+          const canDeep = () => provider() === "apple" && !prior && lastU?.pageContext !== false && page && !page.none && !puzzle && !writing && page.text.length > chunkSize() * 1.3;
+          const readInParts = async () => {
             const ds = flow.begin("Reading the whole page in parts", { kind: "read", done: "Read the whole page" });
             try { deep = (await deepRead(lastU?.content || pref("prompt", DEFAULT_PROMPT), page.text, signal, (i, n) => ds.set(`Reading the page in parts (${i}/${n})`))) || null; }
             catch (e) { if (signal.aborted) throw e; deep = null; }
             ds.done();
-          }
+          };
+          if (canDeep() && lastU === firstU && (effort() >= 3 || (effort() === 2 && page.text.length > chunkSize() * 2.2))) await readInParts();
           const setStatus = (t) => flow.begin(t, { kind: "refine", done: /^Draft/.test(t) ? "Drafted an answer" : /^Correct/.test(t) ? "Corrected the answer" : "Checked the facts" });
           let evidenceNow = null; // what this answer can be checked against (small model only)
           let soft = false, plain = false, tight = false; // retries: after a safety refusal (leaner request), after a tool call instead of text, after AFM Server gave up (shorter request)
@@ -5988,7 +6221,11 @@
               // automatic search was refused (plan, region, model): answer without it, and don't offer that tool again
               if (e.webUnavailable && attempt === 0 && !acc && !prior) { searchBroken.add(provider()); continue; }
               if (provider() === "apple" && !soft && !signal.aborted && e.name !== "AbortError" && isGuardrailError(e)) { unsay(at); soft = true; continue; }
-              if (e.afmStandIn && !tight && !signal.aborted) { unsay(at); tight = true; continue; } // AFM Server gave up: once more, shorter
+              if (e.afmStandIn && !tight && !signal.aborted) { // AFM Server gave up: once more, shorter, and from notes on the page if it's long
+                unsay(at); tight = true;
+                if (!deep && canDeep()) await readInParts();
+                continue;
+              }
               throw e;
             }
           }
@@ -6726,7 +6963,7 @@
     function newChat(keepSplit = true) {
       ctrl?.abort();
       gen++;
-      page = null; convo = []; refs = []; queue = []; started = false; generating = false;
+      page = null; convo = []; refs = []; queue = []; started = false; generating = false; trail = [];
       webOfferAt = -99; webNoThanks = 0; webTurnedOff = false;
       chatId = null; chatTitle = ""; pageRefPromoted = false; usePage = !!srcUrl() && bool("attachpage", true); skill = null; formats = []; manage = false; webOn = false;
       closePop(); closePicker(); closeHMenu(); closeSheet(); clearNote(); clearWebStatus();

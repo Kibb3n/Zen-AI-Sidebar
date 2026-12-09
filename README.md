@@ -14,6 +14,7 @@ It works on macOS, Windows and Linux with Gemini, Claude, OpenAI, DeepSeek, Olla
 - **Add more context.** Other tabs, tab groups, links on the page, selected text, screenshots, and dropped files (PDF, Word, Excel, PowerPoint, text, images).
 - **Web search only when you ask.** Turn on the globe button and it searches the web, reads the best pages and answers with numbered sources. With the globe off it never goes online. (If you'd rather Gemini and Claude searched by themselves when a question needs it, as Dia does, set **Web search** in the settings.)
 - **Follows links.** Say "open the second source" or paste a link that's on the page.
+- **Works in Notion.** Reads the whole Notion page through your signed-in session, and goes between pages: it opens the subpages and linked pages that have what you asked about.
 - **Shows its work.** A small activity line shows what it's doing (reading, searching, thinking), and you can expand it to see every page it opened.
 - **Checks itself.** On Apple Intelligence it checks figures, dates and quotes against the page and sources, and flags anything it can't find.
 - **Knows what it's reading.** Emails, recipes, products, job posts, discussions, code, PDFs, videos and puzzles are each handled in their own way: the site's own data (prices, ingredients, pay) comes first, tables and code are read properly, and on Apple Intelligence the help fits the page (a reply ready to paste, a recipe scaled in code, a puzzle hint from the board). On NYT Games it knows exactly which game you're on, the Midi as well as the Mini.
