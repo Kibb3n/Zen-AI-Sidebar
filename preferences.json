@@ -1,7 +1,7 @@
 [
   {
     "type": "separator",
-    "label": "**Chat**\n*The assistant only searches the internet while the globe button is on. Otherwise it uses just the page you're on and the links on that page.*"
+    "label": "**Chat**\n*The assistant only searches the internet while the globe button is on (unless you let Gemini and Claude search by themselves below). Otherwise it uses just the page you're on and the links on that page.*"
   },
   {
     "property": "mod.dia-sidebar.autosummarize",
@@ -21,6 +21,23 @@
       {
         "label": "Never",
         "value": "false"
+      }
+    ]
+  },
+  {
+    "property": "mod.dia-sidebar.websearch",
+    "label": "Web search",
+    "type": "dropdown",
+    "defaultValue": "manual",
+    "placeholder": false,
+    "options": [
+      {
+        "label": "Only while the globe is on",
+        "value": "manual"
+      },
+      {
+        "label": "Gemini and Claude may also search by themselves when a question needs it",
+        "value": "auto"
       }
     ]
   },

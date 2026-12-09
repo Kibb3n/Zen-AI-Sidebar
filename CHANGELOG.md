@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.0
+
+**Smoother**
+- **Streaming no longer flickers.** Answers used to be rebuilt from scratch about ten times a second, which restarted every fade, made source icons blink and threw away any text you'd selected. Now only what changed is updated, and new text fades in once.
+- **Your question stays in view.** When you send, your message moves to the top and the answer is written below it, instead of the chat jumping down a line at a time.
+- **Cards don't re-animate.** The cards above the message box used to replay their entrance animation (and reload their pictures) many times while a page loaded. They now update in place.
+- **Opening starts at once and closing is a single slide.** Blurs stay on while the sidebar moves, so the glass no longer snaps back in at the end, and closing no longer uses a copy of the chat. Reopening while it closes turns the slide around instead of jumping.
+- Chat history, Skills and Models crossfade with the chat instead of blinking, and the answer eases into place when the activity line above it shrinks.
+
+**Answers**
+- **Optional automatic web search.** A new **Web search** setting lets Gemini and Claude search by themselves when a question needs it, as Dia does. It's off by default: the internet is still only used while the globe is on.
+- **Claude:** Claude 4.6 and later use Anthropic's newer web search tool (it filters what it reads before answering), falling back to the basic one if a model refuses it. The instructions and earlier conversation are cached, so follow-up messages are faster and cheaper.
+- The page now goes only with the message it's needed for, instead of again with every earlier message of the chat, so long chats about long pages stay smaller.
+
 ## 1.7.3
 
 - **No grey flash when closing.** Zen's space colour comes from the window itself, which web code can't copy, so imitating it gave a grey flash. Now nothing is imitated: the real sidebar stays while its chat slides out, then hides, and for a moment the page area's own background (what Firefox shows until the page has repainted at its new width) is see-through, so the window's real space colour shows there instead of black or grey.

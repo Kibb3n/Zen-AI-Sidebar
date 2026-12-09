@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.7.3";
+  const VERSION = "1.8.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -347,11 +347,10 @@
   &.dia-glass .dia-log { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dia-foot-h, 120px) + 12px), rgba(0, 0, 0, 0.55) calc(100% - 14px), rgba(0, 0, 0, 0.55) 100%); }
   &.dia-glass .dia-log { padding-top: calc(var(--dia-head-h, 52px) + 8px); padding-bottom: calc(var(--dia-foot-h, 120px) + 12px); scroll-padding-block: calc(var(--dia-head-h, 52px) + 8px) calc(var(--dia-foot-h, 120px) + 12px); scrollbar-gutter: stable; }
   /* ---------- polish ---------- */
-  /* opening and closing: the dock's width animates (the page eases), the chat inside keeps its full width and is clipped */
+  /* opening and closing: the chat slides on the compositor (transform and opacity only). Blurs stay on throughout: switching
+     them off while it moved made the glass visibly snap back in at the end. */
   &.dia-dock-anim { overflow: hidden; animation: none !important; }
   &.dia-dock-anim > .dia-panels { will-change: transform, opacity; }
-  &.dia-dock-anim * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  .dia-ghost { position: absolute; inset: 0; pointer-events: none; }
   /* a starting screen: a few things to ask about this page */
   .dia-empty { margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 2px; }
   .dia-empty-title { font-size: calc(var(--dia-fs, 14px) + 3px); font-weight: 600; letter-spacing: -0.01em; animation: dia-in 0.4s var(--ease) both; }
@@ -596,7 +595,10 @@
   &[data-accent="neutral"] .dia-sheet, &.dia-float .dia-sheet { background: var(--panel); background-attachment: fixed; }
   .dia-sheet-head { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 12px 10px 6px 18px; font-weight: 600; font-size: 13px; }
   .dia-sheet-head span { flex: 1; }
-  .dia-panel.dia-sheeted > :not(.dia-sheet):not(.dia-dropzone):not(.dia-hmenu) { visibility: hidden; } /* never let the chat show through a sheet */
+  /* never let the chat show through a sheet, but crossfade rather than blink: the chat fades out as the sheet fades in, and is
+     only made invisible once the fade is over (and visible again at once when the sheet closes) */
+  .dia-panel > :is(.dia-head, .dia-log, .dia-foot) { transition: opacity 0.16s ease-out, visibility 0s; }
+  .dia-panel.dia-sheeted > :not(.dia-sheet):not(.dia-dropzone):not(.dia-hmenu) { opacity: 0; visibility: hidden; transition: opacity 0.14s ease-out, visibility 0s 0.14s; }
   .dia-sheet-body { flex: 1 1 0%; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; padding: 4px 12px 14px; display: flex; flex-direction: column; gap: 2px; }
   /* tab & link picker */
   .dia-picker { display: flex; flex-direction: column; padding: 8px 8px 6px; max-height: min(440px, 64vh); overflow: hidden; }
@@ -952,28 +954,42 @@
     const major = +m[2], minor = m[3] ? +m[3] : 0;
     return m[1] === "fable" || m[1] === "mythos" || major >= 5 || (major === 4 && minor >= 6) ? "adaptive" : "budget";
   }
+  // Claude 4.6 and later take the newer web search tool (it filters what it reads before answering); older models the basic one. If a
+  // model refuses the newer one, it is asked again with the basic one and that is remembered.
+  const claudeBasicSearch = new Set();
   const claudeFlags = (id, quick) => {
     const lvl = quick ? 1 : effort(); // helper calls (routing, notes, checks) never need to think
-    return { style: claudeStyleMemo.get(id) || claudeThinkingStyle(id), lvl, display: true, effort: ["low", "medium", "high", "max"][lvl - 1] };
+    const style = claudeStyleMemo.get(id) || claudeThinkingStyle(id);
+    return { style, lvl, display: true, effort: ["low", "medium", "high", "max"][lvl - 1], search: claudeBasicSearch.has(id) || claudeThinkingStyle(id) !== "adaptive" ? "web_search_20250305" : "web_search_20260318" };
   };
   function claudeBody(f, id, req, system) {
-    const sys = [{ type: "text", text: system }];
+    // Prompt caching: the system prompt and the conversation up to (not including) the newest message are marked for caching, so each
+    // follow-up only pays in full for the newest message, which is where the page and any search results go.
+    const sys = [{ type: "text", text: system, cache_control: { type: "ephemeral" } }];
     if (req.pageBlock) sys.push({ type: "text", text: req.pageBlock, cache_control: { type: "ephemeral" } });
+    const messages = req.messages.map((m) => ({ ...m }));
+    const prev = messages.length >= 2 ? messages[messages.length - 2] : null;
+    if (prev) {
+      const blocks = typeof prev.content === "string" ? [{ type: "text", text: prev.content }] : prev.content.map((c) => ({ ...c }));
+      const last = blocks.at(-1);
+      if (last && (last.type !== "text" || last.text)) { last.cache_control = { type: "ephemeral" }; prev.content = blocks; }
+    }
     const think = [0, 1024, 8192, 24576][f.lvl - 1];
-    const b = { model: id, max_tokens: 4096, stream: true, system: sys, messages: req.messages };
+    const b = { model: id, max_tokens: 4096, stream: true, system: sys, messages };
     if (f.style === "budget" && think >= 1024) { b.max_tokens += think; b.thinking = { type: "enabled", budget_tokens: think }; }
     if (f.style === "adaptive") {
       b.max_tokens = f.lvl >= 2 ? 16000 : 8192; // thinking counts against max_tokens, so leave room for the answer
       if (f.lvl >= 2) b.thinking = f.display ? { type: "adaptive", display: "summarized" } : { type: "adaptive" };
       if (f.effort) b.output_config = { effort: f.effort };
     }
-    if (req.web) b.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 4 }];
+    if (req.web) b.tools = [{ type: f.search, name: "web_search", max_uses: 4 }];
     return b;
   }
   // a 400 that names a setting we sent: change that one setting and try again (returns null when it isn't such an error)
   function claudeRetry(f, e, id) {
     if (e?.status !== 400) return null;
     const msg = String(e.message || "");
+    if (f.search === "web_search_20260318" && /web_search_2026/i.test(msg)) { claudeBasicSearch.add(id); return { ...f, search: "web_search_20250305" }; }
     if (f.display && /display/i.test(msg)) return { ...f, display: false };
     if (f.effort && /effort/i.test(msg)) return { ...f, effort: f.effort === "max" ? "high" : "" };
     if (/thinking|budget_tokens|adaptive/i.test(msg)) {
@@ -997,6 +1013,11 @@
   // "own": the assistant writes the query from the conversation, searches, reads the pages and answers from them (any model).
   // "builtin": Gemini/Claude run their own search tool, which picks its own queries.
   const ownSearch = () => pref("searchmode", "own") !== "builtin";
+  // "manual" (default): the internet is only used while the globe is on.
+  // "auto" (opt-in, like Dia): models with their own search tool (Gemini, Claude) may search whenever they judge the web is needed.
+  const autoSearch = () => pref("websearch", "manual") === "auto";
+  // can the model in use search by itself right now?
+  const searchesAlone = () => autoSearch() && isNative() && !searchBroken.has(provider());
   // if Anthropic/Gemini reject their built-in search tool (plan, region, model), we search from the browser instead
   const searchBroken = new Set(); // providers whose built-in search tool was refused (remembered per provider)
   // messages that are clearly about live / outside information search even if the model wouldn't have chosen to
@@ -1117,6 +1138,55 @@
     d.querySelector("summary")?.addEventListener("click", (e) => { e.preventDefault(); setDetails(d, !(d._want ?? d.open)); }); // a click mid-animation reverses it
     return d;
   }
+  // Makes `el`'s children look like `fresh`'s children while touching as little of the live DOM as possible: nodes that are already
+  // right are kept as they are (with their listeners, images, scroll position and any text you've selected), elements of the same kind
+  // are patched from the inside, and only what really changed is replaced. Streaming re-renders the answer a few times a second;
+  // rebuilding it all each time made favicons blink, restarted every fade and threw away selections.
+  const MORPH_INTO = new Set(["P", "UL", "OL", "LI", "BLOCKQUOTE", "STRONG", "EM", "DEL", "A", "DIV", "PRE", "CODE", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD"]);
+  const sameAttrs = (a, b) => {
+    if (a.attributes.length !== b.attributes.length) return false;
+    for (const at of a.attributes) if (b.getAttribute(at.name) !== at.value) return false;
+    return true;
+  };
+  function morph(el, fresh) {
+    const was = [...el.childNodes], now = [...fresh.childNodes];
+    for (let i = 0; i < now.length; i++) {
+      const a = was[i], b = now[i];
+      if (!a) { el.append(b); continue; }
+      if (a.nodeType === 3 && b.nodeType === 3) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; continue; }
+      if (a.isEqualNode(b)) continue;
+      if (a.nodeType === 1 && b.nodeType === 1 && a.tagName === b.tagName && MORPH_INTO.has(a.tagName) && sameAttrs(a, b)) { morph(a, b); continue; }
+      el.replaceChild(b, a);
+    }
+    for (let i = now.length; i < was.length; i++) was[i].remove();
+  }
+  // Puts the elements a list should hold into `parent`, reusing the ones whose signature hasn't changed (so their entrance animation
+  // doesn't play again and their pictures don't reload). items: [{ key, sig, make }]
+  function patchList(parent, items) {
+    const old = new Map();
+    for (const n of parent.children) if (n._key) old.set(n._key, n);
+    const nodes = items.map((it) => {
+      const n = old.get(it.key);
+      if (n && n._sig === it.sig) return n;
+      const m = it.make();
+      m._key = it.key; m._sig = it.sig;
+      return m;
+    });
+    nodes.forEach((n, i) => { if (parent.children[i] !== n) parent.insertBefore(n, parent.children[i] || null); });
+    while (parent.children.length > nodes.length) parent.lastElementChild.remove();
+  }
+  // FLIP: run `change`, and if it moved `el` up or down, let `el` glide from where it was instead of jumping
+  function glide(el, change, ms = 240) {
+    if (!el?.isConnected || !motionOK()) { change(); return; }
+    const y0 = el.getBoundingClientRect().top;
+    change();
+    if (!el.isConnected) return;
+    const dy = y0 - el.getBoundingClientRect().top;
+    if (Math.abs(dy) >= 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: ms, easing: EASE });
+  }
+  // favicons that failed once aren't asked for again (each re-render used to request them, fail, and remove them all over again)
+  const badIcons = new Set();
+  const favImg = (cls, url) => badIcons.has(url) ? null : h("img", { className: cls, src: url, onerror: (e) => { badIcons.add(url); e.target.remove(); } });
   // a short preview of a source when you hover its [1] or its chip under the answer: icon, site, title and a line from it
   let citeCard = null, citeTimer = null;
   function hideCite(now) {
@@ -2410,7 +2480,8 @@
         if (j.type === "error") throw new Error(j.error?.message || "API error");
         if (j.type === "content_block_start") {
           const cb = j.content_block || {};
-          if (cb.type === "server_tool_use") { sawTool = true; toolIdx = j.index; toolBuf = ""; yield { t: "status", d: "Searching the web…" }; }
+          // the newer search tool also runs code server-side to filter what it read; only the searches themselves are shown
+          if (cb.type === "server_tool_use") { sawTool = true; if (!cb.name || cb.name === "web_search") { toolIdx = j.index; toolBuf = ""; yield { t: "status", d: "Searching the web…" }; } }
           else if (cb.type === "web_search_tool_result") { for (const r of Array.isArray(cb.content) ? cb.content : []) if (r.url) results.push({ title: r.title || "", url: r.url }); }
           else if (cb.type === "text" && sawTool) { sawTool = false; yield { t: "text", d: "\n\n" }; }
         } else if (j.type === "content_block_delta") {
@@ -3558,7 +3629,8 @@
       className: "dia-link", href: "#", title: u,
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); openLink(u); },
     });
-    if (/^https?:/.test(u)) a.append(h("img", { className: "dia-fav", src: "page-icon:" + u, onerror: (e) => e.target.remove() }));
+    const fav = /^https?:/.test(u) ? favImg("dia-fav", "page-icon:" + u) : null;
+    if (fav) a.append(fav);
     a.append(text);
     return a;
   };
@@ -3616,19 +3688,40 @@
   const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
   const splitRow = (ln) => ln.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
-  function renderMd(el, text, seek, fadeStart = Infinity, cites = null) {
-    el.replaceChildren();
+  // How long a freshly streamed slice takes to fade in. Must match .dia-chunk-in in the stylesheet.
+  const CHUNK_MS = 420;
+  // fades: the slices of `text` still fading in, as [{ from, to, t }] (character offsets, and when that slice first appeared). Each is
+  // drawn already part-way through its fade (a negative animation-delay), so re-rendering never restarts a fade or snaps a half-faded
+  // slice to full strength: that restart, ten times a second, was the flicker at the end of the text while an answer streamed.
+  function renderMd(el, text, seek, fades = null, cites = null) {
+    const out = document.createElementNS(NS, "div");
+    const now = performance.now();
+    const live = Array.isArray(fades) ? fades.filter((f) => now - f.t < CHUNK_MS && f.to > f.from) : [];
     const lines = text.split("\n");
     const starts = [];
     let off = 0;
     for (const l of lines) { starts.push(off); off += l.length + 1; }
-    // wrap only the characters newer than `fadeStart` so each freshly streamed slice eases in
+    // split a line's content at the edges of the slices still fading, and wrap those pieces so they carry on easing in
     const frag = (content, cStart) => {
-      const from = fadeStart === Infinity ? Infinity : Math.max(0, fadeStart - cStart);
-      if (from >= content.length) return inline(content, seek, cites);
-      if (from <= 0) return [h("span", { className: "dia-chunk-in" }, ...inline(content, seek, cites))];
-      return [...inline(content.slice(0, from), seek, cites), h("span", { className: "dia-chunk-in" }, ...inline(content.slice(from), seek, cites))];
+      if (!live.length) return inline(content, seek, cites);
+      const cuts = new Set([0, content.length]);
+      for (const f of live) for (const x of [f.from - cStart, f.to - cStart]) if (x > 0 && x < content.length) cuts.add(x);
+      const pts = [...cuts].sort((a, b) => a - b);
+      const outNodes = [];
+      for (let k = 0; k < pts.length - 1; k++) {
+        const a = pts[k], b = pts[k + 1], piece = content.slice(a, b);
+        const f = live.find((x) => x.from <= cStart + a && cStart + b <= x.to);
+        if (!f) { outNodes.push(...inline(piece, seek, cites)); continue; }
+        const span = h("span", { className: "dia-chunk-in" }, ...inline(piece, seek, cites));
+        span.setAttribute("style", `animation-delay: -${Math.round(now - f.t)}ms`);
+        outNodes.push(span);
+      }
+      return outNodes;
     };
+    renderBlocks(out, lines, starts, frag, seek, cites);
+    morph(el, out);
+  }
+  function renderBlocks(el, lines, starts, frag, seek, cites) {
     const stack = []; // open (possibly nested) lists: { indent, tag, el, lastLi }
     let i = 0;
     while (i < lines.length) {
@@ -3918,42 +4011,50 @@
     return dock;
   }
 
-  // Opening and closing (the shortcut, the button, the close button) animate the dock's width, so the page eases narrower and wider
-  // the way Dia's does, while the chat slides in or out at its full width (clipped, never squeezed). Switching tabs stays instant.
-  let animateDock = false, dockAnim = null, lastPanel = null;
-  const dockMarginProp = () => (dock.dataset.side === "left" ? "marginInlineEnd" : "marginInlineStart");
+  // Opening and closing (the shortcut, the button, the close button) slide the chat in and out. Only transform and opacity are animated,
+  // so it runs on the compositor and nothing is laid out again while it moves. The page itself changes width once: at the very start of
+  // opening (so it answers your keypress at once) and at the very end of closing. Switching tabs never animates or resizes anything:
+  // the chat simply stays where it is.
+  let animateDock = false, dockAnim = null;
   function endDockAnim() {
     if (!dockAnim) return;
     const a = dockAnim; dockAnim = null;
-    a.anims.forEach((x) => { try { x.cancel(); } catch {} });
-    a.ghost?.remove();
-    panelsEl?.style.removeProperty("opacity");
+    a.anim.onfinish = null;
+    try { a.anim.cancel(); } catch {}
     dock.classList.remove("dia-dock-anim");
   }
-  // Only transform and opacity are animated: they run on the compositor, so nothing is re-laid-out while the chat moves. The page
-  // itself changes width once (at the start of opening, at the end of closing): animating the dock's width used to re-lay-out the
-  // whole web page on every frame, which is what made it stutter.
+  // Starts on the very next frame. (Gecko holds a new animation at its first keyframe until it is first painted, so building the chat
+  // can't make it skip ahead, and there's no blank frame before it begins.)
   function animateDockIn() {
     endDockAnim();
     const dir = dock.dataset.side === "left" ? -1 : 1;
     dock.classList.add("dia-dock-anim");
-    panelsEl.style.opacity = "0"; // hidden until the animation's first frame: building the chat can take a frame or two
-    const token = {};
-    dockAnim = { anims: [], token };
-    // two frames later the new layout has been painted, so the slide starts from its first frame instead of a third of the way in
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (dockAnim?.token !== token) return;
-      panelsEl.style.removeProperty("opacity");
-      const anim = panelsEl.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: EASE });
-      dockAnim.anims = [anim];
-      anim.onfinish = () => { if (dockAnim?.token === token) { dockAnim = null; dock.classList.remove("dia-dock-anim"); anim.cancel(); } };
-    }));
+    const anim = panelsEl.animate([{ transform: `translateX(${dir * 44}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 320, easing: EASE });
+    dockAnim = { anim, out: false };
+    anim.onfinish = () => { if (dockAnim?.anim === anim) endDockAnim(); };
   }
-  // Closing: the real dock stays in place while its chat slides out (a still copy, since the chat itself is already hidden), so what's
-  // behind it is always the real window, never an imitation of its colour. Then the dock goes, and the page grows back into the
-  // space. Firefox needs a frame or two to paint the page there, and fills that gap with the content area's own background
-  // (black in a dark theme); for a moment that background is made see-through, so the gap shows the window's own space colour,
-  // the same thing the sidebar was showing, instead of a black or grey flash.
+  // The real chat slides out (no copy of it is made), then `hide` hides it. Reopening the same chat half-way turns the slide around;
+  // switching to a tab whose own chat is open finishes it at once. wanted: whether the chat sliding out should be showing again.
+  function animateDockOut(hide, wanted) {
+    endDockAnim();
+    const dir = dock.dataset.side === "left" ? -1 : 1;
+    dock.classList.add("dia-dock-anim");
+    const anim = panelsEl.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${dir * 36}px)`, opacity: 0 }], { duration: 180, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+    dockAnim = { anim, out: true, hide, wanted };
+    const finish = () => {
+      if (dockAnim?.anim !== anim || !dockAnim.out) return; // gone, or turned around because the chat was reopened
+      dockAnim = null;
+      hide(); // hides first, so the frame after the animation is let go of never shows the chat again
+      try { anim.cancel(); } catch {}
+      dock.classList.remove("dia-dock-anim");
+      updateDock();
+    };
+    anim.onfinish = finish;
+    setTimeout(finish, 500); // never left half-closed, whatever happens
+  }
+  // When the dock goes, the page grows back into the space. Firefox needs a frame or two to paint the page there, and fills that gap with
+  // the content area's own background (black in a dark theme); for a moment that background is made see-through, so the gap shows the
+  // window's own space colour, the same thing the sidebar was showing, instead of a black or grey flash.
   function revealPageArea() {
     const box = document.getElementById("tabbrowser-tabbox");
     if (!box) return;
@@ -3961,22 +4062,7 @@
     clearTimeout(revealPageArea.t);
     revealPageArea.t = setTimeout(() => box.classList.remove("dia-revealing"), 280);
   }
-  function animateDockOut() {
-    endDockAnim();
-    const dir = dock.dataset.side === "left" ? -1 : 1;
-    const ghost = lastPanel?.cloneNode(true);
-    if (ghost) { ghost.hidden = false; ghost.classList.add("dia-ghost"); ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id")); panelsEl.append(ghost); }
-    dock.classList.add("dia-dock-anim");
-    const anim = panelsEl.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${dir * 30}px)`, opacity: 0 }], { duration: 190, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
-    dockAnim = { anims: [anim], ghost };
-    const done = () => {
-      if (dockAnim?.anims[0] !== anim) return;
-      if (![...sessions.values()].some((s) => s.visible)) { revealPageArea(); dock.hidden = true; }
-      endDockAnim();
-    };
-    anim.onfinish = done;
-    setTimeout(done, 600); // never left half-closed, whatever happens
-  }
+  const closingDock = () => !!dockAnim?.out;
   // shows/hides the dock and applies the look settings (side, text size, colours, width)
   function updateDock() {
     if (!dock) return;
@@ -3984,9 +4070,19 @@
     const animate = animateDock && motionOK() && !dock.classList.contains("dia-float");
     animateDock = false;
     if (![...sessions.values()].some((s) => s.visible)) {
-      if (!dock.hidden && animate) animateDockOut();
-      else if (!dockAnim?.ghost) { endDockAnim(); dock.hidden = true; }
+      if (closingDock()) return; // already sliding out; it hides itself when it's done
+      endDockAnim();
+      if (!dock.hidden) { revealPageArea(); dock.hidden = true; }
       return;
+    }
+    if (closingDock()) {
+      const a = dockAnim;
+      if (a.wanted?.()) {
+        // the same chat was reopened while it was sliding out: turn the slide around from where it is, so it never jumps
+        a.out = false;
+        a.anim.onfinish = () => { if (dockAnim === a) endDockAnim(); };
+        try { a.anim.reverse(); } catch { endDockAnim(); }
+      } else { endDockAnim(); a.hide?.(); } // another tab's chat is showing now: the one leaving goes at once
     }
     mountDock();
     dock.dataset.side = dockSide();
@@ -3994,11 +4090,9 @@
     dock.style.setProperty("--dia-w", dockWidth() + "px");
     dock.style.setProperty("--dia-fs", { small: "13px", large: "15.5px" }[pref("textsize", "medium")] || "14px");
     dock.classList.toggle("dia-glass", glassOn());
-    const wasHidden = dock.hidden || !!dockAnim?.ghost;
+    const wasHidden = dock.hidden;
     dock.hidden = false;
-    lastPanel = [...panelsEl.children].find((n) => n.classList.contains("dia-panel") && !n.hidden && !n.classList.contains("dia-ghost")) || lastPanel;
     if (wasHidden && animate) animateDockIn();
-    else if (dockAnim?.ghost) endDockAnim();
   }
 
   // ---------- attachment pills ----------
@@ -4137,11 +4231,39 @@
     const srcKey = () => { const u = srcUrl(); return u ? (ytId(u) || u.split("#")[0]) : ""; };
     const isVid = () => !!ytId(srcUrl() || "");
     const hasContent = () => !!(input?.value.trim() || refs.some((r) => !r.pageSource) || skill); // the page card alone (it stays attached) isn't a message
-    // The page card that the chat adds by itself after your first message is not something you are about to send. Counting it made the
-    // button show "send" (and queue an empty message) instead of pause while an answer was being written.
-    const hasNewContent = () => !!(input?.value.trim() || refs.some((r) => !r.pageSource) || skill);
+    // The page card that the chat adds by itself after your first message, and the panes of a split view, are not something you are
+    // about to send. Counting them made the button show "send" (and queue an empty message) instead of pause while an answer was being written.
+    const hasNewContent = () => !!(input?.value.trim() || refs.some((r) => !r.pageSource && !r.locked) || skill);
     const nearBottom = () => logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
     const scrollDown = (smooth) => logEl?.scrollTo({ top: logEl.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    // Like Dia (and most chat apps now): when you send, your message moves to the top of the chat and the answer is written below it in
+    // space kept free for it, so the view doesn't jerk down a line at a time while it streams. A long answer simply carries on below
+    // the fold (the arrow brings you down), and you can read from its start.
+    function placeTurn(block) {
+      const ub = block.previousElementSibling;
+      if (!logEl || !ub?.classList.contains("dia-ug")) { scrollDown(true); return; }
+      const cs = getComputedStyle(logEl);
+      const padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0, gap = parseFloat(cs.rowGap) || 0;
+      block._room = Math.max(0, Math.floor(logEl.clientHeight - padT - padB - ub.getBoundingClientRect().height - gap));
+      fitRoom();
+      const top = logEl.scrollTop + ub.getBoundingClientRect().top - logEl.getBoundingClientRect().top - padT;
+      logEl.scrollTo({ top: Math.max(0, top), behavior: motionOK() ? "smooth" : "auto" });
+    }
+    // the room kept for the newest answer leaves space for messages queued underneath it, so they stay in view
+    function fitRoom() {
+      const b = [...(logEl?.querySelectorAll(".dia-ai") || [])].pop();
+      if (!b || b._room == null) return;
+      const gap = parseFloat(getComputedStyle(logEl).rowGap) || 0;
+      let queued = 0;
+      for (const q of logEl.querySelectorAll(".dia-queued")) queued += q.getBoundingClientRect().height + gap;
+      b.style.minHeight = Math.max(0, b._room - queued) + "px";
+    }
+    // an answer block joins the chat (after its question)
+    function appendTurn(block) {
+      logEl.querySelectorAll(".dia-ai").forEach((b) => { if (b !== block) { b.style.minHeight = ""; b._room = null; } }); // only the newest answer keeps room
+      logEl.append(block);
+      placeTurn(block);
+    }
     // grows and shrinks with what you type, easing between heights instead of jumping a line at a time
     const autosize = () => {
       if (!input) return;
@@ -4228,15 +4350,34 @@
       el.append(minBtn);
       return el;
     }
+    // Cards and pills are patched, not rebuilt: tabs report changes (title, icon, loading) many times a second while a page loads, and
+    // rebuilding replayed every card's entrance animation and reloaded its picture each time.
     function renderPills() {
       if (!pillsEl) return;
-      const els = [];
       const pd = pageData();
-      cardsEl.replaceChildren(...(!started && pd ? [currentPageCard(pd)] : []), ...refs.map((r) => card(refMeta(r), r.locked ? null : () => { refs = refs.filter((x) => x.id !== r.id); renderPills(); })));
-      if (skill) els.push(pill({ label: skill.name, ico: "spark" }, () => { skill = null; renderPills(); }, "dia-skillpill"));
-      for (const f of formats) els.push(pill({ label: "@" + f.name, ico: "edit", tip: f.hint }, () => { formats = formats.filter((x) => x !== f); renderPills(); }));
-      if (manage) els.push(pill({ label: "Manage tabs", ico: "folder" }, () => { manage = false; renderPills(); }));
-      pillsEl.replaceChildren(...els);
+      const cardItems = [];
+      // before the first message, the page is a switch card (a new page is a new card; a title or icon that changes while the same
+      // page loads is updated in place). After it, the page is one of the refs below, removable like any other tab.
+      if (!started && pd) cardItems.push({ key: "page", sig: JSON.stringify([pd.url.split("#")[0], usePage]), make: () => currentPageCard(pd) });
+      for (const r of refs) {
+        const meta = refMeta(r);
+        cardItems.push({ key: "r" + r.id, sig: JSON.stringify(meta), make: () => card(meta, r.locked ? null : () => { refs = refs.filter((x) => x.id !== r.id); renderPills(); }) });
+      }
+      patchList(cardsEl, cardItems);
+      const pc = pd && cardsEl.querySelector(".dia-page-toggle");
+      if (pc) {
+        pc.title = pd.url;
+        const t = pc.querySelector(".dia-card-title"), sub = pc.querySelector(".dia-card-sub");
+        if (t && t.textContent !== pd.label) t.textContent = pd.label;
+        if (sub) sub.textContent = hostOf(pd.url) || "Current page";
+        const th = pc.querySelector(".dia-card-thumb");
+        if (th && pd.image && th.firstElementChild?.getAttribute?.("src") !== pd.image) th.replaceChildren(h("img", { className: "dia-card-fav", src: pd.image, onerror: (e) => e.target.replaceWith(icon("page")) }));
+      }
+      const pillItems = [];
+      if (skill) { const sk = skill; pillItems.push({ key: "skill", sig: sk.id + "|" + sk.name, make: () => pill({ label: sk.name, ico: "spark" }, () => { skill = null; renderPills(); }, "dia-skillpill") }); }
+      for (const f of formats) pillItems.push({ key: "fmt-" + f.id, sig: f.id, make: () => pill({ label: "@" + f.name, ico: "edit", tip: f.hint }, () => { formats = formats.filter((x) => x !== f); renderPills(); }) });
+      if (manage) pillItems.push({ key: "manage", sig: "manage", make: () => pill({ label: "Manage tabs", ico: "folder" }, () => { manage = false; renderPills(); }) });
+      patchList(pillsEl, pillItems);
       const hasPageContext = started ? refs.some((r) => r.pageSource) : usePage;
       if (input) input.placeholder = isVid() && hasPageContext ? "Ask a question about this video..." : hasPageContext && pd ? "Ask a question about this page..." : "Ask anything...";
       updateSend();
@@ -4758,7 +4899,7 @@
         clearTimeout(webOffTimer);
         webStatusEl.className = "dia-webstatus dia-off";
         webStatusEl.title = "";
-        webStatusEl.replaceChildren(icon("globe"), h("span", { textContent: "Web search is off: it will only use links on this page." }));
+        webStatusEl.replaceChildren(icon("globe"), h("span", { textContent: searchesAlone() ? "Back to automatic: it searches the web when it needs to." : "Web search is off: it will only use links on this page." }));
         webOffTimer = setTimeout(clearWebStatus, 4500);
       }
       if (webStatusEl.nextSibling !== input) input.before(webStatusEl);
@@ -4767,7 +4908,9 @@
       if (!webBtnEl) return;
       webBtnEl.classList.toggle("on", webOn);
       webBtnEl.setAttribute("aria-pressed", String(webOn));
-      webBtnEl.title = webOn ? "The internet is on for this chat. Click to turn it off." : "Let the assistant search the internet. Without it, it only uses links on the page you're on.";
+      webBtnEl.title = webOn ? "Searching the web for every message in this chat. Click to turn it off."
+        : searchesAlone() ? "Searches the web by itself when it needs to. Click to make it search for every message."
+        : "Let the assistant search the internet. Without it, it only uses links on the page you're on.";
       syncWebStatus(offFlash === true);
     }
     function setWeb(on) {
@@ -4816,25 +4959,27 @@
       : "TEXT THE USER SELECTED ON THE PAGE";
     const sendsRaw = (r) => (r.kind === "image" && canSeeFiles()) || (r.kind === "pdf" && rawPdf()); // sent as image/document blocks
     // the text a user turn carries: the request, @format hints, attached tabs/files/selections, tab list
-    function userText(m, withTabs, fitCap = 3600) {
+    // newest: this is the message being answered (earlier ones are history)
+    function userText(m, newest, fitCap = 3600) {
       const apple = provider() === "apple";
       const pageCap = Math.max(600, Math.min(2400, fitCap - 1200)); // the page card shrinks with the budget; the request itself never does
       let t = apple && (m.fromSkill || m.content === DEFAULT_PROMPT || m.content === pref("prompt", DEFAULT_PROMPT)) ? chatty(m.content) : m.content;
       const fm = (m.formats || []).map((id) => FORMATS.find((f) => f.id === id)?.prompt).filter(Boolean);
       if (fm.length) t += "\n\n" + fm.join(" ");
       for (const r of m.refs || []) {
-        if (r.kind === "image" || sendsRaw(r) || r.loading || (r.pageSource && m.pageSkipped)) continue;
+        // the page goes with the newest message only: it used to be repeated in every earlier message of the chat as well
+        if (r.kind === "image" || sendsRaw(r) || r.loading || (r.pageSource && (m.pageSkipped || !newest))) continue;
         const cap = r.kind === "file" ? (apple ? 3000 : 20000) : r.pageSource ? (apple ? pageCap : 16000) : apple ? 2000 : 8000;
         // the page you're on (re-read just before this message) keeps its on-screen state and the passages about the question
         const body = r.pageSource ? fitPage(r.text, cap, m.content) : (r.text || "").slice(0, cap);
         t += `\n\n=== ${r.pageSource ? `THE PAGE THE USER IS VIEWING, AS IT IS RIGHT NOW (${r.label || "page"})` : refHead(r)} ===\n${body}`;
       }
-      if (m.manage && withTabs) t += `\n\n=== OPEN TABS ===\n${tabListText(tabSnap)}\n\n${TABS_PROTOCOL}`;
+      if (m.manage && newest) t += `\n\n=== OPEN TABS ===\n${tabListText(tabSnap)}\n\n${TABS_PROTOCOL}`;
       // Keep a pile of attachments from overwhelming the small on-device context window.
       return apple && t.length > fitCap ? t.slice(0, fitCap - 40) + "\n[…additional request or attachment text omitted]" : t;
     }
-    // Every request is rebuilt from scratch. Cloud/large models get the page in the system prompt plus
-    // real multi-turn history. Apple's tiny on-device model ignores history, so it gets one flattened turn.
+    // Every request is rebuilt from scratch. Cloud/large models get real multi-turn history, with the page (as it is right now) in the
+    // newest message. Apple's tiny on-device model ignores history, so it gets one flattened turn.
     // soft: a second try after Apple's safety filter refused a harmless request. The same request goes out with less around it
     // (no earlier chat, only the passages of the page that matter, a neutral framing), since what trips the filter is usually
     // something on the page (a news story, a crime novel) rather than the question.
@@ -4912,15 +5057,24 @@
           messages: [{ role: "user", content: built.content }],
         };
       }
-      const msgs = convo.slice(-24).map((m) => m.role === "assistant"
-        ? { role: "assistant", content: m.content }
-        : { role: "user", content: apiContent(userText(m, m === lastU), (m.refs || []).filter(sendsRaw)) });
+      // Only the newest message carries the page and what was found on the web. Each message used to carry its own copy of the page,
+      // so a long page went out again with every message of a chat. Keeping it out of the history also keeps the history the same from
+      // one message to the next, so Claude's prompt cache can reuse it.
+      const context = [pageBlock, webCtx?.text].filter(Boolean).join("\n\n");
+      const msgs = convo.slice(-24).map((m) => {
+        if (m.role === "assistant") return { role: "assistant", content: m.content };
+        const own = userText(m, m === lastU);
+        const text = m === lastU && context ? `${context}\n\n=== THE USER'S MESSAGE ===\n${own}` : own;
+        return { role: "user", content: apiContent(text, (m.refs || []).filter(sendsRaw)) };
+      });
       while (msgs[0]?.role === "assistant") msgs.shift();
       if (resuming) msgs.push({ role: "user", content: "Continue exactly where you stopped. Do not repeat what you already wrote." });
       const linkSearch = WANTS_PAGE_LINKS.test(lastU?.label || lastU?.content || "");
-      const forced = !!lastU?.web; // the globe: the only thing that lets a request reach the internet
-      const nativeWeb = isNative() && !ownSearch() && !searchBroken.has(provider()) && forced && !linkSearch; // page-link requests use the captured page links directly
-      return { system: systemPrompt() + leadNote + (forced ? "" : noWebNote), pageBlock: [pageBlock, webCtx?.text].filter(Boolean).join("\n\n"), messages: msgs, web: nativeWeb, forceWeb: forced, queryHint: nativeWeb ? queryHint : "" };
+      const forced = !!lastU?.web; // the globe: search for this message whatever happens
+      // Without the globe the internet is off, unless automatic search is turned on in the settings: then Gemini and Claude get their
+      // own search tool with every message and decide for themselves when the web is needed. (Page-link requests use the page's own links.)
+      const nativeWeb = isNative() && !searchBroken.has(provider()) && !linkSearch && (forced ? !ownSearch() : autoSearch());
+      return { system: systemPrompt() + leadNote + (forced || nativeWeb ? "" : noWebNote), pageBlock: "", messages: msgs, web: nativeWeb, forceWeb: forced, queryHint: nativeWeb ? queryHint : "" };
     }
 
     // ----- messages in the log -----
@@ -5077,7 +5231,7 @@
           h("button", { className: "dia-mini", textContent: "Send now", title: "Stop the current answer and send this now", onclick: () => { queue = [q, ...queue.filter((x) => x !== q)]; renderQueue(); stop(true); } }),
           h("button", { className: "dia-mini", title: "Remove", onclick: () => { queue = queue.filter((x) => x !== q); renderQueue(); } }, icon("close"))));
       }
-      if (nearBottom()) scrollDown(false);
+      fitRoom(); // queued messages sit inside the room kept for the answer, so they're in view
     }
     function drainQueue() {
       if (busy || closed || !queue.length) return;
@@ -5111,9 +5265,8 @@
       let flow = block._flow || (block._flow = makeFlow(block, answerEl));
       let segStart = 0, lead = ""; // the text so far is split into pieces around each research pill; `lead` is the sentence said before researching
       flow.wait(); // from the first moment something is alive on screen
-      if (!block.isConnected) logEl.append(block);
+      if (!block.isConnected) appendTurn(block);
       renderQueue();
-      scrollDown(true);
       let acc = prior ? prior.content : "";
       let failed = false, thinkEl = null, thinkBody = null, thinkAcc = "", thinkT0 = 0, answerStarted = false, paintTimer = null;
       let webCtx = prior?.webText ? { text: prior.webText } : null, searchInfo = null; // fallback web search (models without a built-in tool)
@@ -5136,7 +5289,6 @@
         flow.dropQuiet();
         thinkBody.textContent = thinkAcc;
         thinkBody.scrollTop = thinkBody.scrollHeight;
-        if (nearBottom()) scrollDown(false);
       };
       const endThink = () => {
         if (!thinkEl || !thinkEl.classList.contains("dia-live")) return;
@@ -5148,15 +5300,19 @@
       // inside **bold**, `code`, a [link](…) or a [L3] label, so nothing flashes half-formed, and a timer makes sure
       // the last words show up even when the stream pauses.
       let shown = acc.length, lastPaint = 0;
-      const settle = () => { if (answerStarted) return; answerStarted = true; endThink(); flow.end("done"); };
+      let fades = []; // the slices still easing in, in the rendered text's own offsets: { from, to, t }
+      // the activity pill settles into its one-line summary as the answer starts; the answer glides up into place instead of jumping
+      const settle = () => { if (answerStarted) return; answerStarted = true; glide(answerEl, () => { endThink(); flow.end("done"); }); };
       const paint = (end = acc.length) => {
         if (end <= shown) return;
         settle();
-        const stick = nearBottom();
-        renderMd(answerEl, view(acc.slice(segStart, end)), seek, view(acc.slice(segStart, shown)).length, cites);
+        const before = view(acc.slice(segStart, shown)).length, text = view(acc.slice(segStart, end));
+        const now = performance.now();
+        fades = fades.filter((f) => now - f.t < CHUNK_MS && f.to <= before);
+        if (text.length > before) fades.push({ from: before, to: text.length, t: now });
+        renderMd(answerEl, text, seek, fades, cites);
         shown = end;
         lastPaint = Date.now();
-        if (stick) scrollDown(false);
       };
       const revealEnd = (force) => {
         let end = acc.length;
@@ -5197,6 +5353,7 @@
         answerEl = h("div", { className: "dia-answer" });
         block.append(answerEl);
         answerStarted = false;
+        fades = [];
       };
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       // a sentence that is already known is revealed a couple of words at a time, as if it were being typed
@@ -5486,6 +5643,8 @@
             } catch (e) {
               // the built-in search tool was refused before any answer: remember it and search from the browser instead
               if (e.webUnavailable && attempt === 0 && !acc && !prior && canWeb) { searchBroken.add(provider()); await runFallback(); continue; }
+              // automatic search was refused (plan, region, model): answer without it, and don't offer that tool again
+              if (e.webUnavailable && attempt === 0 && !acc && !prior) { searchBroken.add(provider()); continue; }
               if (provider() === "apple" && !soft && !signal.aborted && e.name !== "AbortError" && isGuardrailError(e)) { unsay(at); soft = true; continue; }
               throw e;
             }
@@ -5551,10 +5710,10 @@
         if (srow) block.append(srow);
         block.append(actionsRow(block, stopped));
         const askedU = [...convo].reverse().find((m) => m.role === "user");
-        if (!stopped && !prior && askedU && !askedU.web && offerWeb(askedU, acc, flaggedWeb)) block.append(webOffer(block, askedU));
+        if (!stopped && !prior && askedU && !askedU.web && !searchesAlone() && offerWeb(askedU, acc, flaggedWeb)) block.append(webOffer(block, askedU));
       }
       setBusy(false);
-      scrollDown(true);
+      fitRoom();
       saveChat();
       if ((!stopped && !failed) || drainAfter) { drainAfter = false; drainQueue(); }
     }
@@ -5602,8 +5761,7 @@
       const rd = flow.begin(video ? "Fetching the video captions" : "Reading 1 attachment", { kind: "read", ico: video ? "play" : "clip", done: video ? "Read the captions" : "Read 1 attachment" });
       const pd0 = pageData();
       const chip = rd.chip({ url, label: (pd0?.label || hostOf(url) || "this page").slice(0, 40), icon: pd0?.image });
-      logEl.append(block);
-      scrollDown(true);
+      appendTurn(block); // your message moves to the top, with room below it for the answer
       try {
         page = await getPageText(src.linkedBrowser);
       } catch (e) {
@@ -5703,8 +5861,7 @@
       logEl.append(userMsg(entry, pageAtt));
       if (!chatTitle) { chatTitle = snap.label.slice(0, 60); updateTitle(); }
       if (snap.manage) tabSnap = snapshotTabs();
-      renderPills();
-      scrollDown(true);
+      renderPills(); // (the answer's block scrolls your message into place when it joins the chat)
       if (firstMessage && !page) {
         if (srcUrl() && snap.usePage) { startFirst(entry); return; } // the page is included: read it first
         // The page was left out on purpose (or there is none): don't read it, and don't slip it in later as an attachment
@@ -6404,12 +6561,20 @@
     function sync() {
       if (!panel || closed) return;
       const want = !userHidden && isMember(gBrowser.selectedTab) && tabHasPage(gBrowser.selectedTab);
+      if (!want && userHidden && closingDock()) { updateDock(); return; } // sliding out: it's hidden when the slide ends
       const was = panel.hidden;
       panel.hidden = !want;
       if (want && was) { autosize(); if (wantFocus) focusInput(); }
       updateDock();
     }
-    function dismiss() { userHidden = true; animateDock = true; hideCite(true); closePop(); closePicker(); closeHMenu(); sync(); animateDock = false; }
+    // hiding on purpose (the shortcut, the button, the close button) slides the chat out
+    function dismiss() {
+      userHidden = true; hideCite(true); closePop(); closePicker(); closeHMenu();
+      animateDock = false;
+      if (!(motionOK() && dock && !dock.hidden && !dock.classList.contains("dia-float"))) { sync(); return; }
+      animateDockOut(() => { if (userHidden && panel) panel.hidden = true; }, () => !closed && !userHidden && isMember(gBrowser.selectedTab));
+      syncButton();
+    }
     function restore() { userHidden = false; animateDock = true; sync(); animateDock = false; focusInput(); }
 
     function close(immediate) {
@@ -6432,7 +6597,7 @@
       open, sync, dismiss, restore, close, onNav, refreshAttach, applyAttachPref, refreshModel, addRef, startOnboarding: () => openOnboarding(),
       has: (t) => isMember(t),
       get src() { return src; },
-      get visible() { return !!panel && !panel.hidden; },
+      get visible() { return !!panel && !panel.hidden && !userHidden; }, // (still on screen while sliding out, but not "open")
     };
     return self;
   }

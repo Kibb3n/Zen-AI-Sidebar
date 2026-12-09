@@ -12,7 +12,7 @@ It works on macOS, Windows and Linux with Gemini, Claude, OpenAI, DeepSeek, Olla
 
 - **Chats about the page you're on.** Summaries, questions, explanations, fact-checks. YouTube videos are summarised automatically, with clickable timestamps.
 - **Add more context.** Other tabs, tab groups, links on the page, selected text, screenshots, and dropped files (PDF, Word, Excel, PowerPoint, text, images).
-- **Web search only when you ask.** Turn on the globe button and it searches the web, reads the best pages and answers with numbered sources. With the globe off it never goes online.
+- **Web search only when you ask.** Turn on the globe button and it searches the web, reads the best pages and answers with numbered sources. With the globe off it never goes online. (If you'd rather Gemini and Claude searched by themselves when a question needs it, as Dia does, set **Web search** in the settings.)
 - **Follows links.** Say "open the second source" or paste a link that's on the page.
 - **Shows its work.** A small activity line shows what it's doing (reading, searching, thinking), and you can expand it to see every page it opened.
 - **Checks itself.** On Apple Intelligence it checks figures, dates and quotes against the page and sources, and flags anything it can't find.
@@ -78,12 +78,12 @@ Click the model name at the top left of the sidebar, then **Add or manage models
 
 ## Settings
 
-Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), Enter-to-send, search provider (Google, DuckDuckGo, Brave or SearXNG), what to attach, colours and text size, saving history, and, on a Mac, the AFM Server address and key under Advanced. Model and effort are in the sidebar's model menu.
+Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), web search (globe only, or also automatic for Gemini and Claude), Enter-to-send, search provider (Google, DuckDuckGo, Brave or SearXNG), what to attach, colours and text size, saving history, and, on a Mac, the AFM Server address and key under Advanced. Model and effort are in the sidebar's model menu.
 
 ## Privacy
 
 - **Your chat goes only to the model you chose.** With Apple Intelligence or Ollama nothing leaves your computer.
-- **The web is only touched when you ask.** With the globe on, your search words go to your chosen search provider (Google by default, with DuckDuckGo as the fallback) and the result pages are fetched by your browser. With the globe off, the sidebar only reads the page you're on and the links on it.
+- **The web is only touched when you ask.** With the globe on, your search words go to your chosen search provider (Google by default, with DuckDuckGo as the fallback) and the result pages are fetched by your browser. With the globe off, the sidebar only reads the page you're on and the links on it, unless you've set **Web search** to let Gemini and Claude search by themselves (their searches then run through Google or Anthropic).
 - **Nothing is sent to the author.** There are no accounts, analytics or telemetry.
 - **Everything is stored on your computer,** as plain-text files in your Firefox profile folder: `dia-sidebar-models.json` (your models and API keys), `dia-sidebar-chats.json` and `dia-sidebar-skills.json`. You can turn chat history off in the settings, and chats are never saved from private windows.
 
