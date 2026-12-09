@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.8.1";
+  const VERSION = "1.9.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -157,7 +157,7 @@
   --fg: var(--toolbar-color, light-dark(#18181b, #f2f2f4));
   --panel: var(--zen-main-browser-background, var(--toolbar-bgcolor, light-dark(#f3f3f5, #1b1b1d)));
   --card: color-mix(in srgb, var(--fg) 9%, transparent);
-  --glass: color-mix(in srgb, var(--fg) 12%, transparent);
+  --fill: color-mix(in srgb, var(--fg) 12%, transparent);
   --pop: light-dark(color-mix(in srgb, var(--tint) 12%, #ffffff), color-mix(in srgb, var(--tint) 16%, #18191b));
   --tint: var(--zen-primary-color, #6b7cff);
   --accent: light-dark(color-mix(in srgb, var(--tint) 80%, black), color-mix(in srgb, var(--tint) 70%, white));
@@ -259,7 +259,7 @@
 
   /* your messages */
   .dia-ug { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 88%; position: relative; }
-  .dia-ubub { padding: 8px 14px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--glass); }
+  .dia-ubub { padding: 8px 14px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--fill); }
   .dia-ug-tools { position: absolute; left: -30px; bottom: 0; opacity: 0; transition: opacity 0.15s; }
   .dia-ug:hover .dia-ug-tools { opacity: 1; }
   .dia-sent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
@@ -282,80 +282,16 @@
   .dia-think[open] summary .dia-svg { transform: none; }
   .dia-think-body { margin-top: 6px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); white-space: pre-wrap; max-height: 180px; overflow-y: auto; scrollbar-width: thin; }
 
-  /* ---------- Liquid Glass (macOS Tahoe and later; never Windows or Linux) ----------
-     Apple's material isn't available to web code, so it is built from what CSS has: a blurred, slightly saturated view of what's
-     behind; a thin fill tinted with the space colour; a rim of light around the edge, brightest at the top-left; a faint inner glow
-     and a fixed soft sheen near the top. Kept deliberately gentle: no highlight that follows the pointer, and the send button keeps
-     its normal solid look. Only the controls that float over content are glass (the message box, header controls, the activity
-     pill, suggestions, menus, previews, the jump button); the chat itself stays solid. A live blur is used only where something
-     moves behind the glass, since each one costs a repaint on every scroll frame. */
-  &.dia-glass {
-    --lg-fill: light-dark(rgba(255, 255, 255, 0.46), rgba(38, 38, 44, 0.46));
-    --lg-fill-strong: light-dark(rgba(250, 250, 252, 0.8), rgba(32, 32, 38, 0.8));
-    --lg-rim: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.2));
-    --lg-rim-low: light-dark(rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.06));
-    --lg-edge: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.07));
-    --lg-glow: light-dark(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02));
-    --lg-sheen: light-dark(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.05));
-    --lg-shadow: light-dark(0 4px 16px rgba(20, 20, 40, 0.08), 0 6px 20px rgba(0, 0, 0, 0.32));
-    --lg-blur: blur(16px) saturate(165%) brightness(1.03);
-  }
-  &.dia-glass :is(.dia-flow-pill, .dia-sugg, .dia-modelbtn, .dia-head .dia-icon) { position: relative; } /* the others are already positioned */
-  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-modelbtn, .dia-head .dia-icon) {
-    isolation: isolate;
-    background: radial-gradient(120% 70% at 25% -25%, var(--lg-sheen), transparent 60%), color-mix(in srgb, var(--tint) 6%, var(--lg-fill));
-    border: 0.5px solid var(--lg-edge);
-    box-shadow: inset 0 1px 0.5px var(--lg-rim-low), inset 0 0 12px var(--lg-glow), var(--lg-shadow);
-  }
-  /* the rim of light: brightest along the top-left edge, fading round, catching a little at the bottom-right */
-  &.dia-glass :is(.dia-composer, .dia-flow-pill, .dia-sugg, .dia-jump, .dia-modelbtn, .dia-head .dia-icon)::after {
-    content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; padding: 1px; pointer-events: none;
-    background: linear-gradient(145deg, var(--lg-rim) 0%, transparent 30%, transparent 70%, var(--lg-rim-low) 100%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  }
-  /* live blur only on what floats over the moving chat */
-  &.dia-glass :is(.dia-composer, .dia-jump, .dia-modelbtn, .dia-head .dia-icon) { -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); }
-  /* header controls are small glass capsules */
-  &.dia-glass .dia-head .dia-icon { width: 32px; height: 32px; border-radius: 50%; color: var(--fg); }
-  &.dia-glass .dia-head .dia-layout { width: auto; border-radius: 999px; padding: 0 8px 0 9px; } /* two icons: a capsule, not a circle */
-  &.dia-glass .dia-modelbtn { color: var(--fg); padding-inline: 12px 9px; border-radius: 999px; }
-  &.dia-glass :is(.dia-head .dia-icon, .dia-modelbtn, .dia-sugg, .dia-flow-pill):hover {
-    background: radial-gradient(120% 70% at 25% -25%, var(--lg-sheen), transparent 60%), color-mix(in srgb, var(--fg) 7%, var(--lg-fill)); }
-  /* pressing a glass control gives a little, and settles back */
-  &.dia-glass :is(.dia-sugg, .dia-flow-pill, .dia-head .dia-icon, .dia-modelbtn) { transition: transform 0.3s cubic-bezier(0.3, 1.25, 0.6, 1), background-color 0.15s; }
-  &.dia-glass :is(.dia-sugg, .dia-flow-pill, .dia-head .dia-icon, .dia-modelbtn):active { transform: scale(0.96); }
-  /* the message box is the main glass surface */
-  &.dia-glass .dia-composer { border-radius: 26px; }
-  &.dia-glass .dia-composer .dia-card { background: light-dark(rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.06)); box-shadow: inset 0 0.5px 0 var(--lg-rim-low); }
-  /* menus and the preview card hold text, so their glass is thicker */
-  &.dia-glass :is(.dia-menu, .dia-hmenu, .dia-citecard) {
-    background: radial-gradient(120% 60% at 25% -20%, var(--lg-sheen), transparent 60%), color-mix(in srgb, var(--tint) 5%, var(--lg-fill-strong));
-    -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
-    border: 0.5px solid var(--lg-edge); border-radius: 18px;
-    box-shadow: inset 0 1px 0.5px var(--lg-rim), inset 0 0 14px var(--lg-glow), light-dark(0 12px 32px rgba(20, 20, 40, 0.14), 0 14px 36px rgba(0, 0, 0, 0.48));
-  }
-  /* the header and the message box float over the chat, which scrolls beneath them; a soft fade where they meet it */
-  &.dia-glass .dia-head { position: absolute; top: 0; left: 0; right: 0; z-index: 4; }
-  &.dia-glass .dia-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; }
-  /* the top edge: content sliding under the header is blurred, not darkened. A blur layer with no colour of its own, strongest at
-     the very top and fading out just below the header buttons, so it reads as frosted glass rather than a shadow. */
-  &.dia-glass .dia-head::before { content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -22px; z-index: -1; pointer-events: none; border-radius: inherit;
-    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-    mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgba(0, 0, 0, 0.6) 70%, transparent 100%); }
-  /* near the message box the chat fades only a little, so the glass still shows what's behind it */
-  &.dia-glass .dia-log { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dia-foot-h, 120px) + 12px), rgba(0, 0, 0, 0.55) calc(100% - 14px), rgba(0, 0, 0, 0.55) 100%); }
-  &.dia-glass .dia-log { padding-top: calc(var(--dia-head-h, 52px) + 8px); padding-bottom: calc(var(--dia-foot-h, 120px) + 12px); scroll-padding-block: calc(var(--dia-head-h, 52px) + 8px) calc(var(--dia-foot-h, 120px) + 12px); scrollbar-gutter: stable; }
   /* ---------- polish ---------- */
   /* opening and closing: the chat slides on the compositor (transform and opacity only). Blurs stay on throughout: switching
-     them off while it moved made the glass visibly snap back in at the end. */
+     them off while it moved made them visibly snap back in at the end. */
   &.dia-dock-anim { overflow: hidden; animation: none !important; }
   &.dia-dock-anim > .dia-panels { will-change: transform, opacity; }
   /* a starting screen: a few things to ask about this page */
   .dia-empty { margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 2px; }
   .dia-empty-title { font-size: calc(var(--dia-fs, 14px) + 3px); font-weight: 600; letter-spacing: -0.01em; animation: dia-in 0.4s var(--ease) both; }
   .dia-suggest { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-  .dia-sugg { appearance: none; border: 0; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 14px 8px 11px; border-radius: 999px; background: var(--glass); color: var(--fg); font: inherit; cursor: pointer;
+  .dia-sugg { appearance: none; border: 0; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 14px 8px 11px; border-radius: 999px; background: var(--fill); color: var(--fg); font: inherit; cursor: pointer;
     animation: dia-in 0.4s var(--ease) both; transition: background-color 0.15s, transform 0.2s var(--ease); }
   .dia-sugg:hover { background: color-mix(in srgb, var(--fg) 17%, transparent); transform: translateX(2px); }
   .dia-sugg:active { transform: scale(0.97); }
@@ -409,7 +345,7 @@
   .dia-flow-sum:hover .dia-chev { opacity: 1; }
   .dia-flow.dia-open .dia-flow-sum .dia-chev { transform: none; opacity: 1; }
   .dia-flow-sumtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .dia-flow-pill { appearance: none; border: 0; display: inline-flex; align-items: center; gap: 9px; max-width: 100%; box-sizing: border-box; padding: 8px 15px 8px 11px; border-radius: 999px; background: var(--glass); color: var(--mute); cursor: pointer; font: inherit; font-size: var(--dia-fs, 14px); line-height: 20px; transition: background-color 0.15s; }
+  .dia-flow-pill { appearance: none; border: 0; display: inline-flex; align-items: center; gap: 9px; max-width: 100%; box-sizing: border-box; padding: 8px 15px 8px 11px; border-radius: 999px; background: var(--fill); color: var(--mute); cursor: pointer; font: inherit; font-size: var(--dia-fs, 14px); line-height: 20px; transition: background-color 0.15s; }
   .dia-flow-pill[hidden], .dia-flow.dia-open .dia-flow-pill { display: none; }
   .dia-flow-pill:hover { background: color-mix(in srgb, var(--fg) 17%, transparent); }
   .dia-flow-pill.dia-pill-pop { animation: dia-pill-in 0.3s var(--ease) both; }
@@ -473,13 +409,13 @@
 
   /* composer, like Dia: one big rounded card with context cards, the box, and attachment/search controls */
   .dia-foot { flex: none; padding: 6px 14px 14px; }
-  .dia-composer { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 10px 14px; border: 1px solid var(--line); border-radius: 26px; background: var(--glass); backdrop-filter: blur(14px); transition: border-color 0.2s; }
+  .dia-composer { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 10px 14px; border: 1px solid var(--line); border-radius: 26px; background: var(--fill); backdrop-filter: blur(14px); transition: border-color 0.2s; }
   .dia-composer:focus-within { border-color: color-mix(in srgb, var(--fg) 28%, transparent); }
   .dia-cards { display: flex; flex-wrap: wrap; gap: 8px; max-height: min(196px, 24vh); overflow-y: auto; scrollbar-width: thin; padding: 8px 8px 0 0; margin: -8px -8px 0 0; }
   .dia-cards:empty { display: none; }
-  .dia-card { position: relative; display: flex; align-items: center; gap: 12px; max-width: 100%; box-sizing: border-box; padding: 8px 36px 8px 8px; border-radius: 16px; background: var(--glass); animation: dia-in 0.25s var(--ease) both; }
+  .dia-card { position: relative; display: flex; align-items: center; gap: 12px; max-width: 100%; box-sizing: border-box; padding: 8px 36px 8px 8px; border-radius: 16px; background: var(--fill); animation: dia-in 0.25s var(--ease) both; }
   .dia-card-static { padding-right: 10px; }
-  .dia-card.dia-off { opacity: 0.48; filter: grayscale(1); background: color-mix(in srgb, #858585 14%, var(--glass)); }
+  .dia-card.dia-off { opacity: 0.48; filter: grayscale(1); background: color-mix(in srgb, #858585 14%, var(--fill)); }
   .dia-card.dia-page-toggle { transition: opacity 0.15s, filter 0.15s, background-color 0.15s; }
   /* the page you are on: a small round minimise button on the chip's corner (hover), instead of an X. Minimising leaves the
      page out of the first message (the chip greys out); the button then becomes a plus that puts it back. */
@@ -835,26 +771,6 @@
   const IS_MAC = (() => { try { return ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs").AppConstants.platform === "macosx"; } catch { return navigator.platform.startsWith("Mac"); } })();
   const HAS_APPLE = IS_MAC; // Apple Intelligence (through AFM Server) is macOS-only: on Windows and Linux it is never listed, offered or mentioned
   const THIS_DEVICE = IS_MAC ? "this Mac" : "this computer";
-  // The macOS version, from the Darwin kernel version: Darwin 20–24 are macOS 11–15, and Apple jumped to macOS 26 (Tahoe) at
-  // Darwin 25. 0 when unknown, and always 0 off the Mac.
-  const MACOS_MAJOR = (() => {
-    if (!IS_MAC) return 0;
-    try {
-      const d = parseInt(Services.sysinfo.getProperty("version"), 10);
-      if (d >= 25) return 26 + (d - 25);
-      if (d >= 20) return d - 9;
-    } catch {}
-    return 0;
-  })();
-  const IS_TAHOE = MACOS_MAJOR >= 26;
-  // Liquid Glass: on a Mac with macOS Tahoe or later (Automatic), or on any Mac when chosen (On). Never on Windows or Linux,
-  // whatever the setting says, and not when the system asks for reduced transparency.
-  const glassOn = () => {
-    if (!IS_MAC) return false;
-    try { if (window.matchMedia("(prefers-reduced-transparency: reduce)").matches) return false; } catch {}
-    const mode = pref("liquidglass", "auto");
-    return mode === "on" || (mode === "auto" && IS_TAHOE);
-  };
   // small, quick motions through the Web Animations API, skipped when the system asks for reduced motion
   const bump = (el, frames, ms = 240) => {
     try { if (el?.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) el.animate(frames, { duration: ms, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }); } catch {}
@@ -1063,26 +979,185 @@
     .replace(/\b(?:in )?(?:\d+-\d+ |a few )?concise bullet(?:ed)? points?\b/gi, "in a few friendly paragraphs");
   const todayLong = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   const todayQuery = () => new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }).replace(",", "").toLowerCase();
-  // Daily puzzles (Wordle, Connections, Spelling Bee…): a search for a hint has to say which day's puzzle, or it finds any day's.
-  const DAILY_GAMES = [["wordle", "Wordle"], ["connections", "Connections"], ["spelling-?bee", "Spelling Bee"], ["strands", "Strands"], ["letter-?boxed", "Letter Boxed"],
-    ["the-?mini|mini-?crossword|crosswords?\\/game\\/mini", "NYT Mini crossword"], ["crossword", "crossword"], ["sudoku", "Sudoku"], ["tiles", "Tiles"], ["quordle", "Quordle"], ["nerdle", "Nerdle"], ["worldle", "Worldle"], ["framed", "Framed"], ["pips", "Pips"]];
-  function dailyGame(page) {
-    const where = (page?.url || "") + " " + (page?.title || "");
-    for (const [re, name] of DAILY_GAMES) if (new RegExp("(?:^|[^a-z])(?:" + re + ")(?:[^a-z]|$)", "i").test(where)) return name;
+  // Which game, as exactly as possible. The address says it best: nytimes.com/crosswords/game/midi is the Midi, whatever the page's
+  // menus say about the Mini, and the on-device model has never heard of the Midi (it's newer than the model), so it used to guess
+  // the Mini. Each known game comes with a sentence saying what it is and which of its neighbours it isn't, and a search for a hint
+  // names the game and the puzzle's day, or it finds hints for another game or another day.
+  // at: its address; short: for the empty chat ("Stuck on the Midi?"); q: how a search names it; fix: a neighbour's name in a search
+  // query, swapped for this one's ("nyt mini crossword hint" on the Midi)
+  const NYT = String.raw`^https?://(?:[\w-]+\.)*nytimes\.com/`;
+  const GAME_LIST = [
+    { at: "crosswords/game/midi", name: "the NYT Midi crossword", short: "the Midi", q: "nyt midi crossword", fix: [/\bmini\b/gi, "midi"],
+      about: "The Midi is the New York Times' mid-sized crossword, usually 9×9 to 11×11 with a theme, in between the Mini (5×5) and the daily crossword (15×15). This is not the Mini." },
+    { at: "crosswords/game/mini", name: "the NYT Mini crossword", short: "the Mini", q: "nyt mini crossword", fix: [/\bmidi\b/gi, "mini"],
+      about: "The Mini is the New York Times' small crossword, 5×5 (a little bigger on Saturdays). This is not the Midi (9×9 to 11×11) or the daily crossword (15×15)." },
+    { at: "crosswords/game/daily", name: "the NYT daily crossword", short: "the crossword", q: "nyt crossword", fix: [/\b(?:mini|midi)\s+/gi, ""],
+      about: "This is the New York Times' main daily crossword, 15×15 (21×21 on Sundays), not the Mini (5×5) or the Midi (9×9 to 11×11)." },
+    { at: "crosswords/game/(?:variety|bonus)", name: "an NYT variety crossword", short: "the crossword", q: "nyt variety crossword",
+      about: "This is one of the New York Times' occasional special crosswords, not the daily crossword, the Mini or the Midi." },
+    { at: "athletic/connections-sports-edition", name: "Connections: Sports Edition", short: "Connections", q: "connections sports edition",
+      about: "Connections: Sports Edition is The Athletic's sports version of NYT Connections: sort 16 sports words into four groups of four that share something." },
+    { at: "games/connections", name: "NYT Connections", short: "Connections", q: "nyt connections", fix: [/\bsports?(?: edition)?\s*/gi, ""],
+      about: "Connections: sort 16 words into four groups of four that share something. The groups go from yellow (most straightforward) to purple (trickiest). This is the main game, not Connections: Sports Edition." },
+    { at: "games/wordle", name: "Wordle", short: "Wordle", q: "wordle", about: "Wordle: guess the five-letter word in six tries." },
+    { at: "games/strands", name: "NYT Strands", short: "Strands", q: "nyt strands",
+      about: "Strands: find the theme words hidden in a 6×8 grid of letters. The spangram names the theme and runs from one side of the board to the other." },
+    { at: "games/pips", name: "NYT Pips", short: "Pips", q: "nyt pips", about: "Pips: place dominoes on the board so that every coloured region meets its condition." },
+    { at: "puzzles/spelling-bee", name: "NYT Spelling Bee", short: "Spelling Bee", q: "nyt spelling bee",
+      about: "Spelling Bee: make words of four or more letters from the seven letters. Every word uses the centre letter, letters can repeat, and a pangram uses all seven." },
+    { at: "puzzles/letter-boxed", name: "NYT Letter Boxed", short: "Letter Boxed", q: "nyt letter boxed",
+      about: "Letter Boxed: make words from the letters around the square until every letter is used. Letters next to each other in a word can't come from the same side, and each word starts with the last letter of the one before." },
+    { at: "puzzles/tiles", name: "NYT Tiles", short: "Tiles", q: "nyt tiles", about: "Tiles: a pattern-matching game; clear the board by picking tiles that share a design." },
+    { at: "puzzles/sudoku(?:/(easy|medium|hard))?", name: "NYT Sudoku", short: "the Sudoku", q: "nyt sudoku", about: "This is the New York Times' 9×9 sudoku." },
+    { at: "linkedin.com/games/queens", name: "LinkedIn Queens", short: "Queens", q: "linkedin queens",
+      about: "Queens: place one queen in each row, each column and each coloured region, with no two queens touching, not even diagonally." },
+    { at: "linkedin.com/games/tango", name: "LinkedIn Tango", short: "Tango", q: "linkedin tango",
+      about: "Tango: fill the grid with suns and moons. Each row and column has as many of one as of the other, never more than two of the same side by side; an = between two cells means they match, an × that they differ." },
+    { at: "linkedin.com/games/zip", name: "LinkedIn Zip", short: "Zip", q: "linkedin zip", about: "Zip: draw one path that visits the numbered dots in order and fills every cell." },
+    { at: "linkedin.com/games/pinpoint", name: "LinkedIn Pinpoint", short: "Pinpoint", q: "linkedin pinpoint", about: "Pinpoint: guess the category the clue words belong to, from as few clues as possible." },
+    { at: "linkedin.com/games/crossclimb", name: "LinkedIn Crossclimb", short: "Crossclimb", q: "linkedin crossclimb",
+      about: "Crossclimb: a trivia word ladder. Answer the clues, then put the words in order so each differs from the next by one letter." },
+    { at: "linkedin.com/games/mini-?sudoku", name: "LinkedIn Mini Sudoku", short: "the Mini Sudoku", q: "linkedin mini sudoku", about: "This is LinkedIn's 6×6 sudoku." },
+    { at: "theguardian.com/crosswords/quick-cryptic", name: "the Guardian quick cryptic crossword", short: "the crossword", q: "guardian quick cryptic", about: "This is a short, gentle cryptic crossword: each clue has a definition and wordplay." },
+    { at: "theguardian.com/crosswords/quick", name: "the Guardian quick crossword", short: "the crossword", q: "guardian quick crossword", about: "Its clues are plain definitions, not cryptic ones." },
+    { at: "theguardian.com/crosswords/(?:cryptic|prize)", name: "the Guardian cryptic crossword", short: "the crossword", q: "guardian cryptic crossword", about: "This is a cryptic crossword: each clue has a definition and wordplay." },
+    { at: "theguardian.com/crosswords/quiptic", name: "the Guardian Quiptic crossword", short: "the crossword", q: "guardian quiptic", about: "The Quiptic is an easier cryptic crossword for beginners: each clue has a definition and wordplay." },
+    { at: "theguardian.com/crosswords/everyman", name: "the Observer's Everyman crossword", short: "the crossword", q: "everyman crossword", about: "Everyman is a cryptic crossword: each clue has a definition and wordplay." },
+    { at: "theguardian.com/crosswords/speedy", name: "the Observer's Speedy crossword", short: "the crossword", q: "observer speedy crossword", about: "Its clues are plain definitions, not cryptic ones." },
+  ].map((g) => ({ ...g, re: new RegExp((/^[a-z]+\.com\//.test(g.at) ? String.raw`^https?://(?:[\w-]+\.)*` + g.at.replace(/\./g, "\\.") : NYT + g.at) + String.raw`(?![\w-])`, "i") }));
+  // anywhere else, a name in the address or the title (the Midi before the Mini, and both before "crossword")
+  const GAME_NAMES = [["wordle", "Wordle"], ["connections", "Connections"], ["spelling[- ]?bee", "Spelling Bee"], ["strands", "Strands"], ["letter[- ]?boxed", "Letter Boxed"],
+    ["the[- ]?midi|midi[- ]?crossword", "the Midi crossword", "the Midi"], ["the[- ]?mini|mini[- ]?crossword", "the Mini crossword", "the Mini"], ["crossword", "a crossword", "the crossword"],
+    ["sudoku", "Sudoku"], ["tiles", "Tiles"], ["quordle", "Quordle"], ["nerdle", "Nerdle"], ["worldle", "Worldle"], ["framed", "Framed"], ["pips", "Pips"]]
+    .map(([re, name, short]) => ({ re: new RegExp("(?:^|[^a-z])(?:" + re + ")(?:[^a-z]|$)", "i"), name, short: short || name, q: name.replace(/^(?:the|a) /, "").toLowerCase() }));
+  const NYT_XWORD = (n) => GAME_LIST.find((g) => g.at === "crosswords/game/" + n);
+  // { name, short, q, about, size: "9 rows × 9 columns" | "", day: { query, long, today } } or null
+  function whichGame(page) {
+    const url = String(page?.url || ""), title = String(page?.title || "");
+    const m = url.match(/^[^?#]*/)[0];
+    let g = GAME_LIST.find((x) => x.re.test(m)), level = "";
+    if (g && /sudoku/.test(g.at)) level = (m.match(/sudoku\/(easy|medium|hard)/i) || [])[1] || "";
+    // the board's size, read from the squares on screen: on the NYT it also tells the Mini, the Midi and the daily crossword apart
+    // when the address doesn't (a puzzle opened over the games page)
+    const sz = screenOf(page?.text).match(/^A board of (\d+) rows × (\d+) columns/m);
+    const size = sz ? `${sz[1]} rows × ${sz[2]} columns` : "";
+    if (!g) {
+      let where = "";
+      try { const u = new URL(url); where = u.hostname + " " + decodeURIComponent(u.pathname); } catch {}
+      g = GAME_NAMES.find((x) => x.re.test(where + " " + title)) || null;
+      if (new RegExp(NYT + "crosswords").test(url) && (!g || /crossword/.test(g.q))) {
+        const n = sz ? Math.max(+sz[1], +sz[2]) : 0;
+        const by = n >= 13 ? NYT_XWORD("daily") : n >= 8 ? NYT_XWORD("midi") : n >= 4 ? NYT_XWORD("mini") : g && /midi/.test(g.q) ? NYT_XWORD("midi") : g && /mini/.test(g.q) ? NYT_XWORD("mini") : null;
+        if (by) g = by;
+      }
+    }
+    if (!g) return null;
+    // which day's puzzle: an archive puzzle has its date in the address (…/mini/2026/03/14), a Guardian crossword its number
+    let day = { query: todayQuery(), long: todayLong(), today: true };
+    const d = m.match(/\/(20\d\d)[/-](\d\d)[/-](\d\d)(?![\d])/), num = m.match(/theguardian\.com\/crosswords\/[\w-]+\/(\d{3,6})(?![\d])/i);
+    if (d) {
+      const dt = new Date(+d[1], +d[2] - 1, +d[3]);
+      const q = dt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }).replace(",", "").toLowerCase();
+      if (q !== todayQuery() && !isNaN(dt)) day = { query: q, long: dt.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }), today: false };
+    } else if (num) day = { query: "no. " + num[1], long: "No. " + num[1], today: false };
+    return { name: g.name + (level ? ` (${level.toLowerCase()})` : ""), short: g.short, q: g.q + (level ? " " + level.toLowerCase() : ""), about: g.about || "", fix: g.fix || null, size, day };
+  }
+  // "The user is playing the NYT Midi crossword from March 3, 2026. The Midi is… This one's board is 9 rows × 9 columns."
+  function gameLine(page) {
+    const g = whichGame(page);
+    if (!g) return "The user is playing a puzzle on this page.";
+    return `The user is playing ${g.name}${g.day.today ? "" : (/^No\./.test(g.day.long) ? ", " : " from ") + g.day.long} on this page.` +
+      (g.about ? " " + g.about : "") + (g.size ? ` This one's board is ${g.size}.` : "");
+  }
+  // ----- what kind of page this is, and what kind of request -----
+  // The small on-device model has a 4,096-token window and reads instructions literally, so it does much better when it's told what
+  // it's looking at and given the right part of the page, and when steps that don't fit the job (looking through links, reading a
+  // page in parts, fact-checking a draft) are left out.
+
+  // Puzzles. Help with a puzzle comes from its board: the page's links ("Wordle Review", "How to play") share words with any question
+  // about it but don't help, and a hint is by design something the page doesn't say, so there's nothing to fact-check it against.
+  // Sites that are puzzles, or the puzzle sections of bigger ones:
+  const PUZZLE_SITE = /^https?:\/\/(?:[\w-]+\.)*(?:nytimes\.com\/(?:games|crosswords|puzzles)\/|linkedin\.com\/games\/|theguardian\.com\/crosswords|washingtonpost\.com\/games|latimes\.com\/games|usatoday\.com\/games|puzzles\.usatoday\.com|theatlantic\.com\/games|merriam-webster\.com\/games|newyorker\.com\/(?:crossword|puzzles-and-games)|puzzmo\.com|wafflegame\.net|framed\.wtf|squaredle\.app|contexto\.me|semantle\.com|lichess\.org|chess\.com\/(?:puzzles?|daily|play|game|analysis)|play2048\.co|jigsawexplorer\.com|jigsawplanet\.com|setgame\.com|brainbashers\.com|krazydad\.com|conceptispuzzles\.com|travle\.earth|metazooa\.com|costcodle\.com|bandle\.app|foodguessr\.com|timeguessr\.com|geoguessr\.com|chiark\.greenend\.org\.uk\/~sgtatham\/puzzles|qntm\.org\/files\/absurdle)/i;
+  // a word in the site's own name that only puzzle sites use (wordleunlimited.org, sudoku.com, minesweeper.online, crosswordlabs.com)
+  const PUZZLE_HOST = /^https?:\/\/(?:[\w-]+\.)*[\w-]*(?:wordle|quordle|octordle|dordle|sedecordle|nerdle|worldle|globle|heardle|contexto|semantle|squaredle|sudoku|crossword|minesweeper|nonogram|kakuro|kenken|guessr)[\w-]*\.[a-z.]+(?:[/:?#]|$)/i;
+  // words that say "puzzle" in an address or a title: with a board on screen, the page is a puzzle wherever it is
+  const PUZZLE_WORD = /\b(?:wordle|quordle|octordle|dordle|nerdle|worldle|globle|heardle|contexto|semantle|squaredle|sudoku|crosswords?|minesweeper|nonograms?|picross|kakuro|kenken|puzzles?|riddles?|connections|strands|spelling ?bee|letter ?boxed|the ?mini|chess|solitaire|mahjongg?|2048|jigsaw|guessr|[a-z]{3,}dle)\b/i;
+  // a screen that looks like a board: letters drawn on it, a grid of boxes, or a run of tiles, cells and cards with states
+  const boardish = (screen) => /^(?:Letters drawn on the board:|A grid of \d+ one-character boxes|A board of \d+ rows)/m.test(screen) ||
+    (screen.match(/^.{1,40} \((?:correct|present|absent|selected|checked|pressed|filled|empty|revealed|flagged|marked|locked|solved)[^)]*\)$|^.{0,60}\b(?:tile|cell|square|card|letter|row \d+|column \d+)\b.{0,60}$/gim) || []).length >= 8;
+  const isPuzzleUrl = (url) => PUZZLE_SITE.test(url || "") || PUZZLE_HOST.test(url || "");
+  const isPuzzlePage = (p) => {
+    if (!p || p.none || p.youtube || p.pdf) return false;
+    if (isPuzzleUrl(p.url)) return true;
+    const t = String(p.text || "");
+    if (/\b(?:Word game board|Letter hive)\b/.test(gameHints(t))) return true; // a board worked out in code: a puzzle anywhere
+    const screen = screenOf(t);
+    if (!screen) return false;
+    if (+((screen.match(/^A grid of (\d+) one-character boxes/m) || [])[1] || 0) >= 16) return true; // a crossword or sudoku grid
+    let where = "";
+    try { const u = new URL(p.url); where = (u.hostname + " " + decodeURIComponent(u.pathname)).replace(/[-_/.]+/g, " "); } catch {}
+    return PUZZLE_WORD.test(where + " " + (p.title || "")) && boardish(screen);
+  };
+  // email: the message or thread open in a webmail app
+  const MAIL_APP = /^https?:\/\/(?:mail\.google\.com|outlook\.(?:live|office|office365)\.com|outlook\.cloud\.microsoft|mail\.proton\.me|mail\.yahoo\.com|mail\.aol\.com|(?:app|www)\.fastmail\.com|app\.hey\.com|app\.tuta\.com|mail\.zoho\.(?:com|eu|in|com\.au)|(?:www\.)?icloud\.com\/(?:#)?mail)\b/i;
+  // a discussion: a post and replies from different people (keep in step with THREADS in readPageDom)
+  const THREAD_SITE = /^https?:\/\/(?:[\w-]+\.)*(?:reddit\.com|news\.ycombinator\.com|x\.com|twitter\.com|bsky\.app|threads\.(?:net|com)|lobste\.rs|tildes\.net|stackoverflow\.com|stackexchange\.com|superuser\.com|serverfault\.com|askubuntu\.com|mathoverflow\.net)\//i;
+  // video | puzzle | mail | pdf | recipe | product | job | event | place | thread | code | "" (an ordinary page)
+  function pageKind(p) {
+    if (!p || p.none) return "";
+    if (p.youtube) return "video";
+    if (isPuzzlePage(p)) return "puzzle";
+    if (MAIL_APP.test(p.url || "")) return "mail";
+    if (p.pdf) return "pdf";
+    const kinds = dataKinds(p.text);
+    for (const k of ["recipe", "product", "job", "event", "place"]) if (kinds.includes(k)) return k;
+    if (THREAD_SITE.test(p.url || "")) return "thread";
+    if (/(?:^|\n)```\n/.test(p.text || "")) return "code";
     return "";
   }
-  // A puzzle being played: one of NYT's games pages, or a board the page reader recognised (Wordle-style tiles, a letter hive). Help
-  // with a puzzle comes from its board: the page's links ("Wordle Review", "How to play") share words with any question about it but
-  // don't help, and a hint is by design something the page doesn't say, so there's nothing to fact-check it against.
-  const isPuzzlePage = (p) => !!(p && !p.none && (/\bnytimes\.com\/(?:games|crosswords|puzzles)\//i.test(p.url || "") || /\b(?:Word game board|Letter hive)\b/.test(gameHints(p.text))));
-  // makes a daily-puzzle query name the game and the day ("wordle hint" -> "wordle hint december 3 2026")
+  // Writing: "reply to this", "rewrite it more politely", "translate this", "make it shorter". What it writes is new text, so it isn't
+  // checked against the page (a draft's "see you at 3pm" isn't on the page, and isn't wrong), and nothing needs looking up first.
+  const WRITE_TASK = /^\s*(?:(?:can|could|would|will) you\s+|please\s+|pls\s+|help me\s+|i (?:need|want) (?:you )?to\s+|now\s+|ok(?:ay)?,?\s+|and\s+)?(?:write|draft|compose|reply|respond|rewrite|re-?word|rephrase|paraphrase|shorten|condense|lengthen|polish|tidy up|translate|proofread|fix (?:the |my |any )?(?:grammar|spelling|typos?)|correct (?:the |my )?(?:grammar|spelling)|turn (?:it|this|that) into|make (?:it|this|that) (?:shorter|longer|more|less|sound|friendlier|nicer|clearer|simpler))\b|\breply to (?:this|it|him|her|them)\b|\b(?:a|an) (?:reply|response) to (?:this|the|it|him|her|them)\b/i;
+  const isWriting = (m) => !!m && (WRITE_TASK.test(m.label || "") || WRITE_TASK.test(m.content || ""));
+  const isExplaining = (m) => !!m && (EXPLAIN_TASK.test(m.label || "") || EXPLAIN_TASK.test(m.content || ""));
+  // Explaining and studying: "explain it simply", an analogy, flashcards, "quiz me". The fact-checker would strip the analogy and the
+  // examples (they aren't in the page), so it's skipped; figures in the answer are still checked.
+  const EXPLAIN_TASK = /\b(?:explain|eli5|like i'?m (?:5|five|a (?:kid|child|beginner))|in (?:plain|simple|layman'?s) (?:english|terms|words|language)|analog(?:y|ies)|metaphor|flash ?cards?|quiz me|teach me|help me understand)\b/i;
+  // a request about the whole page (a summary, takeaways, key moments, a translation, a Skill): the page is shortened to cover all of it,
+  // not to the passages that share words with the request ("summarize in bullet points" used to pick lines about bullets)
+  const wholePageTask = (m) => !!m && (!!m.fromSkill || PAGE_JOB.test(m.content || "") || m.content === DEFAULT_PROMPT || m.content === pref("prompt", DEFAULT_PROMPT));
+  // A line for the on-device model on what it's looking at and how to help with it, and on writing tasks, how to hand the text over.
+  function appleKindNote(kind, page, m) {
+    const notes = {
+      puzzle: `${gameLine(page)} Work from the board on the page and from the facts worked out in code, which are certain. When they ask for help or a hint, give one hint that moves them forward (a letter, a position, a theme, or what a word means) without saying the answer unless they ask for it outright, and make it different from any hint you've already given.`,
+      mail: "The user is in their email: the page is the message or thread they have open (the inbox list may show around it). When they ask you to reply or to write an email, write just the email in their voice, ready to paste: no subject line unless they ask for one, no placeholders like [Your Name], and leave the sign-off name to them. Keep names, dates, times and figures exactly as the email has them.",
+      thread: "This page is a discussion: a post and replies from different people. Say what the post says and what the commenters think: the range of views, what most of them agree on, and where they disagree. Present opinions as the commenters' views, not as facts, and don't put a commenter's words in the original poster's mouth.",
+      product: "This is a product page, and its key facts from the site's own data come first. Quote prices, ratings and specs exactly. If asked whether it's worth it or any good, weigh what the page shows (the rating and how many reviews it's based on, the specs, what reviewers say) and say what it doesn't show.",
+      recipe: "This is a recipe, and its ingredients and steps from the site's own data come first. Copy amounts, times and temperatures exactly. A list is fine for ingredients or steps. Any scaled amounts given below were worked out in code: use them exactly as they are.",
+      job: "This is a job posting, and its key facts from the site's own data come first. You don't know the user's background unless they've told you, so if they ask whether they're a fit, say what the posting asks for and ask about their experience rather than guessing.",
+      event: "This page is about an event, and its dates, place and tickets from the site's own data come first. Copy dates, times and prices exactly.",
+      place: "This page is about a place (a restaurant, shop or venue), and its address, hours and rating from the site's own data come first. Copy them exactly.",
+      code: "The page contains code, shown in ``` blocks exactly as it is on the page. Quote code, names and error messages exactly. A short code block in your answer is fine, even though you otherwise write in paragraphs.",
+      pdf: "The page is a PDF document.",
+    };
+    let s = notes[kind] ? "\n\n" + notes[kind] : "";
+    // the finished text alone, ready to paste ("Here's a reply:" had to be deleted every time). Proofreading keeps its list of changes.
+    if (isWriting(m) && !/proofread|what you changed|list of|explain/i.test((m.label || "") + " " + (m.content || ""))) s += "\n\nThis is a writing task: reply with only the finished text, ready to paste. No introduction like \"Here's a reply:\" and no notes after it.";
+    return s;
+  }
+  // makes a daily-puzzle query name the game and the day ("wordle hint" -> "wordle hint december 3 2026", "nyt mini crossword hint"
+  // on the Midi -> "nyt midi crossword hint december 3 2026", an archive puzzle -> its own date)
   function datedGameQuery(q, page) {
-    const game = dailyGame(page);
-    if (!game || !q) return q;
+    const g = whichGame(page);
+    if (!g || !q) return q;
     let out = q;
-    if (!out.toLowerCase().includes(game.toLowerCase().replace(/^nyt /, "").split(" ")[0])) out = game + " " + out;
-    const hasDay = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b\d{1,2}\/\d{1,2}\b|#\s?\d{3,4}\b|\bno\.?\s?\d{3,4}\b/i.test(out);
-    if (!hasDay) out = out.replace(/\b(?:today'?s?|todays|today)\b/gi, "").replace(/\s+/g, " ").trim() + " " + todayQuery();
+    if (g.fix) out = out.replace(g.fix[0], g.fix[1]);
+    const qWords = g.q.split(" ");
+    if (!qWords.every((w) => new RegExp(w === "nyt" ? "\\bnyt\\b|new york times" : `(?:^|[^a-z])${w}(?:[^a-z]|$)`, "i").test(out)))
+      out = g.q + " " + out.split(/\s+/).filter((w) => !qWords.includes(w.toLowerCase())).join(" ");
+    const hasDay = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b\d{1,2}\/\d{1,2}\b|#\s?\d{3,6}\b|\bno\.?\s?\d{3,6}\b/i.test(out);
+    if (!hasDay) out = out.replace(/\b(?:today'?s?|todays|today)\b/gi, "").replace(/\s+/g, " ").trim() + " " + g.day.query;
+    else if (!g.day.today) out = out.replace(new RegExp(todayQuery().replace(/ /g, ",?\\s+"), "i"), g.day.query); // today's date on an archive puzzle
     return out.replace(/\s+/g, " ").trim();
   }
   const systemPrompt = () => {
@@ -1454,13 +1529,44 @@
     } catch {}
     const deepAll = (sel) => { const out = [...doc.querySelectorAll(sel)]; for (const r of shadowRoots) out.push(...r.querySelectorAll(sel)); return out; };
     // 1) the text
-    const root = doc.querySelector("article, main, [role=main], #mw-content-text, #content") || body;
+    // A discussion (a post and its replies) or a feed of posts is read whole: it used to stop at the first <article>, which on X is the
+    // first post of the thread and on some forums the post without its replies. (Keep this list in step with THREAD_SITE.)
+    const host = String((doc.location && doc.location.hostname) || "").replace(/^www\./, "");
+    const THREADS = /(?:^|\.)(?:reddit\.com|news\.ycombinator\.com|x\.com|twitter\.com|bsky\.app|threads\.(?:net|com)|lobste\.rs|tildes\.net|stackoverflow\.com|stackexchange\.com|superuser\.com|serverfault\.com|askubuntu\.com|mathoverflow\.net)$/i;
+    const articles = [...doc.querySelectorAll("article")].filter((a) => !(a.parentElement && a.parentElement.closest("article")));
+    const sizes = articles.map((a) => String(a.textContent || "").length), total = sizes.reduce((a, b) => a + b, 0);
+    const feed = articles.length > 1 && Math.max(...sizes) < total * 0.6; // several posts of similar size, not one article and its teasers
+    const root = ((THREADS.test(host) || feed) ? doc.querySelector("main, [role=main]") : doc.querySelector("article, main, [role=main], #mw-content-text, #content")) || body;
     const skip = "nav, footer, aside, header, form, .navbox, .reflist, .references, .toc, #toc, .mw-editsection";
     const parts = [];
-    for (const el of root.querySelectorAll("h1,h2,h3,p,li,blockquote,pre")) {
+    // Also read: table rows (a Wikipedia infobox, a spec sheet, standings: they weren't read at all), definition lists (spec sheets),
+    // h4 headings, and code, which keeps its line breaks (it used to be squashed onto one line).
+    for (const el of root.querySelectorAll("h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd,.commtext,.toptext")) {
       if (el.closest(skip)) continue;
-      const t = clean(el.textContent).replace(/\[\d+\]/g, "").trim();
+      const tag = el.localName;
+      if (tag === "p" && el.closest(".commtext, .toptext")) continue; // read with its whole comment below
+      if (tag === "pre") {
+        const code = String(el.textContent || "").replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\s+$/g, "");
+        if (code.length > 1) parts.push("```\n" + code.slice(0, 6000) + "\n```");
+        continue;
+      }
+      let t;
+      if (tag === "tr") {
+        if (el.querySelector("p, li, pre, table, h1, h2, h3")) continue; // its cells' own paragraphs are read on their own
+        const cells = [...el.children].filter((c) => c.localName === "td" || c.localName === "th").map((c) => clean(c.textContent).replace(/\[\d+\]/g, "").trim());
+        const full = cells.filter(Boolean);
+        if (full.length < 2 || full.some((c) => c.length > 300)) continue; // one cell, or long cells: a layout table, not data
+        t = full.join(" | ");
+      } else if (el.matches(".commtext, .toptext")) { // Hacker News: a comment's first paragraph isn't in a <p>; say who wrote it
+        const row = el.closest("tr"), who = clean(row && row.querySelector(".hnuser") ? row.querySelector(".hnuser").textContent : "");
+        t = (who ? who + ": " : "") + clean([...el.childNodes].map((n) => n.textContent).join(" "));
+      } else t = clean(el.textContent).replace(/\[\d+\]/g, "").trim();
       if (t.length > 1) parts.push(t);
+    }
+    // a file shown in a code viewer that keeps it in a read-only text box (GitHub's file view)
+    for (const ta of doc.querySelectorAll("textarea[readonly]")) {
+      const v = String(ta.value || "");
+      if (v.length > 200 && shown(ta)) parts.push("```\n" + v.replace(/\r\n?/g, "\n").slice(0, 20000) + "\n```");
     }
     const inner = (el) => String((el && el.innerText) || "").replace(/[ \t ]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
     let text = parts.join("\n");
@@ -1526,9 +1632,87 @@
       push(name + (states.length ? ` (${states.join(", ")})` : ""), states.length > 0 || structured);
     }
     if (svgLetters.length) push("Letters drawn on the board: " + svgLetters.slice(0, 60).join(" "), true);
+    // a grid of one-letter boxes: a crossword or a sudoku (a sign-in code has six at most)
+    try {
+      const boxes = deepAll('input[maxlength="1"]').filter((el) => shown(el));
+      if (boxes.length >= 16) push(`A grid of ${boxes.length} one-character boxes (${boxes.filter((b) => clean(b.value)).length} filled)`, true);
+    } catch {}
+    // a board of squares drawn in SVG (the NYT crosswords): its size, from where the squares sit, tells a 5×5 Mini from a 9×9 Midi or
+    // a 15×15 daily crossword. Only equal squares laid out in rows and columns count (black squares included), never a chart.
+    try {
+      for (const svg of deepAll("svg")) {
+        const rects = [...svg.querySelectorAll("rect")];
+        if (rects.length < 16 || rects.length > 1200 || svg.closest(CHROME) || !shown(svg)) continue;
+        const num = (r, a) => Math.round(parseFloat(r.getAttribute(a)) || 0);
+        const bySize = new Map();
+        for (const r of rects) { const k = num(r, "width") + "x" + num(r, "height"); bySize.set(k, (bySize.get(k) || 0) + 1); }
+        const [k, n] = [...bySize].sort((a, b) => b[1] - a[1])[0];
+        const [w, hgt] = k.split("x").map(Number);
+        if (n < 16 || w <= 0 || Math.abs(w - hgt) > 1) continue;
+        const cells = rects.filter((r) => num(r, "width") + "x" + num(r, "height") === k);
+        const cols = new Set(cells.map((r) => num(r, "x"))).size, rows = new Set(cells.map((r) => num(r, "y"))).size;
+        if (cols >= 3 && rows >= 3 && cols <= 30 && rows <= 30 && n <= rows * cols && n >= rows * cols * 0.7) { push(`A board of ${rows} rows × ${cols} columns of squares`, true); break; }
+      }
+    } catch {}
+    // 3) the page's own data: the schema.org facts that shops, recipe sites, job boards and news sites embed for search engines. Exact,
+    // and a few lines long, where the page itself may run to thousands of words (a recipe after a life story) or scatter them.
+    const data = [], kinds = [];
+    try {
+      const items = [];
+      const take = (o) => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) { o.forEach(take); return; } if (o["@graph"]) take(o["@graph"]); items.push(o); };
+      for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) { try { take(JSON.parse(s.textContent)); } catch {} }
+      const S = (v) => v == null ? "" : typeof v === "string" || typeof v === "number" ? clean(String(v).replace(/<[^>]+>/g, " ")) : Array.isArray(v) ? v.map(S).filter(Boolean).join(", ") : clean(v.name || v.text || v["@value"] || "");
+      const types = (o) => [].concat(o["@type"] || []).map(String);
+      const dur = (v) => { const m = String(v || "").match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/i); return m && (m[1] || m[2] || m[3]) ? [m[1] && m[1] + " d", m[2] && m[2] + " h", m[3] && m[3] + " min"].filter(Boolean).join(" ") : ""; };
+      const day = (v) => String(v || "").slice(0, 16).replace("T", " ");
+      const rating = (r) => r && r.ratingValue ? `${S(r.ratingValue)} out of ${S(r.bestRating) || 5}` + (r.reviewCount || r.ratingCount ? ` (${S(r.reviewCount || r.ratingCount)} ${r.reviewCount ? "reviews" : "ratings"})` : "") : "";
+      const place = (l) => { const a = l && (l.address || l); if (!a || typeof a !== "object") return S(l); return [S(l.name), S(a.streetAddress), S(a.addressLocality), S(a.addressRegion), S(a.addressCountry)].filter(Boolean).join(", "); };
+      const add = (k, lines) => { const out = lines.filter((l) => l && (!/:\s*$/.test(l) || /^(?:Ingredients|Steps):$/.test(l))); if (out.length > 1 && !kinds.includes(k)) { kinds.push(k); data.push(...out); } };
+      for (const o of items) {
+        const t = types(o);
+        if (t.some((x) => /^(?:Product|ProductGroup|IndividualProduct|Vehicle|Book|SoftwareApplication)$/.test(x))) {
+          const offers = [].concat(o.offers || []).flatMap((x) => [].concat(x.offers || x));
+          const of = offers[0] || {};
+          const price = of.price != null ? `${S(of.price)} ${S(of.priceCurrency)}` : of.lowPrice != null ? `${S(of.lowPrice)}–${S(of.highPrice)} ${S(of.priceCurrency)}` : "";
+          add("product", [`Product: ${S(o.name)}`, o.brand && `Brand: ${S(o.brand)}`, price && `Price: ${price.trim()}` + (of.availability ? ` (${String(of.availability).replace(/^.*\//, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()})` : ""),
+            o.aggregateRating && `Rating: ${rating(o.aggregateRating)}`, o.color && `Colour: ${S(o.color)}`, o.description && `Description: ${S(o.description).slice(0, 300)}`]);
+        } else if (t.includes("Recipe")) {
+          const steps = [].concat(o.recipeInstructions || []).flatMap((x) => x && x.itemListElement ? [].concat(x.itemListElement) : [x]).map(S).filter(Boolean);
+          add("recipe", [`Recipe: ${S(o.name)}`, o.recipeYield && `Makes: ${S([].concat(o.recipeYield)[0])}`,
+            [o.prepTime && "prep " + dur(o.prepTime), o.cookTime && "cook " + dur(o.cookTime), o.totalTime && "total " + dur(o.totalTime)].filter((x) => x && !/ $/.test(x)).join(", ").replace(/^./, (c) => c.toUpperCase()),
+            o.aggregateRating && `Rating: ${rating(o.aggregateRating)}`, o.nutrition && o.nutrition.calories && `Calories: ${S(o.nutrition.calories)}`,
+            "Ingredients:", ...[].concat(o.recipeIngredient || []).slice(0, 40).map((x) => "- " + S(x)), steps.length ? "Steps:" : "", ...steps.slice(0, 20).map((x, i) => `${i + 1}. ${x.slice(0, 400)}`)]);
+        } else if (t.includes("JobPosting")) {
+          const pay = o.baseSalary && o.baseSalary.value ? (() => { const v = o.baseSalary.value; const amt = v.minValue != null ? `${S(v.minValue)}–${S(v.maxValue)}` : S(v.value != null ? v.value : v); return `${amt} ${S(o.baseSalary.currency)}${v.unitText ? " per " + S(v.unitText).toLowerCase() : ""}`; })() : "";
+          add("job", [`Job: ${S(o.title)}`, o.hiringOrganization && `Employer: ${S(o.hiringOrganization)}`, `Where: ${o.jobLocationType === "TELECOMMUTE" ? "remote" : [].concat(o.jobLocation || []).map(place).join("; ")}`,
+            pay && `Pay: ${pay.trim()}`, o.employmentType && `Type: ${S(o.employmentType)}`, o.datePosted && `Posted: ${day(o.datePosted)}`, o.validThrough && `Apply by: ${day(o.validThrough)}`]);
+        } else if (t.some((x) => /Event$/.test(x))) {
+          const of = [].concat(o.offers || [])[0] || {};
+          add("event", [`Event: ${S(o.name)}`, o.startDate && `Starts: ${day(o.startDate)}`, o.endDate && `Ends: ${day(o.endDate)}`, o.location && `Where: ${place([].concat(o.location)[0])}`,
+            of.price != null && `Tickets: ${S(of.price)} ${S(of.priceCurrency)}`.trim(), o.eventStatus && `Status: ${String(o.eventStatus).replace(/^.*\//, "")}`]);
+        } else if (t.some((x) => /^(?:LocalBusiness|Restaurant|CafeOrCoffeeShop|BarOrPub|Bakery|FastFoodRestaurant|FoodEstablishment|Hotel|LodgingBusiness|Store|\w+Store|Museum|TouristAttraction|MovieTheater)$/.test(x))) {
+          add("place", [`Place: ${S(o.name)}`, o.address && `Address: ${place(o)}`, o.telephone && `Phone: ${S(o.telephone)}`, o.openingHours && `Hours: ${S(o.openingHours)}`, o.priceRange && `Price range: ${S(o.priceRange)}`,
+            o.servesCuisine && `Cuisine: ${S(o.servesCuisine)}`, o.aggregateRating && `Rating: ${rating(o.aggregateRating)}`]);
+        } else if (t.some((x) => /(?:Article|BlogPosting)$/.test(x))) {
+          add("article", [o.headline && `Headline: ${S(o.headline)}`, o.author && `By: ${S(o.author)}`, o.datePublished && `Published: ${day(o.datePublished)}`, o.dateModified && `Updated: ${day(o.dateModified)}`]);
+        }
+      }
+      // Amazon doesn't embed product data: read its product page's own fields
+      if (!kinds.includes("product") && doc.getElementById("productTitle")) {
+        const q = (sel) => clean(doc.querySelector(sel) ? doc.querySelector(sel).textContent : "");
+        const stars = doc.querySelector("#acrPopover");
+        add("product", [`Product: ${q("#productTitle")}`, q("#bylineInfo") && `Brand: ${q("#bylineInfo")}`,
+          (q("#corePriceDisplay_desktop_feature_div .a-price .a-offscreen") || q("#corePrice_feature_div .a-price .a-offscreen") || q("#apex_desktop .a-price .a-offscreen")) && `Price: ${q("#corePriceDisplay_desktop_feature_div .a-price .a-offscreen") || q("#corePrice_feature_div .a-price .a-offscreen") || q("#apex_desktop .a-price .a-offscreen")}`,
+          (clean(stars ? stars.getAttribute("title") : "") || q("#averageCustomerReviews .a-icon-alt")) && `Rating: ${clean(stars ? stars.getAttribute("title") : "") || q("#averageCustomerReviews .a-icon-alt")}${q("#acrCustomerReviewText") ? " (" + q("#acrCustomerReviewText") + ")" : ""}`,
+          q("#availability") && `Availability: ${q("#availability")}`]);
+      }
+    } catch {}
+    let dataBlock = data.join("\n");
+    if (dataBlock.length > 3000) dataBlock = dataBlock.slice(0, dataBlock.lastIndexOf("\n", 3000));
+    const head = dataBlock ? `=== THE PAGE'S OWN DATA (exact facts the site provides: ${kinds.join(", ")}) ===\n${dataBlock}` : "";
     // an ordinary page: nothing on screen that the text doesn't already say (letters drawn in SVG always count: a board)
-    if (strong < 2 && svgLetters.length < 3) return text;
-    return "=== WHAT'S ON SCREEN (labels and states of the page's interactive elements, e.g. a game board, its tiles and its keys) ===\n" +
+    if (strong < 2 && svgLetters.length < 3) return head ? head + "\n\n=== PAGE TEXT ===\n" + text : text;
+    return (head ? head + "\n\n" : "") + "=== WHAT'S ON SCREEN (labels and states of the page's interactive elements, e.g. a game board, its tiles and its keys) ===\n" +
       lines.join("\n") + "\n\n=== PAGE TEXT ===\n" + text;
   }
   function extractInContent(extractLinks, readDom) {
@@ -1873,16 +2057,35 @@
   // one line in the Browser Console per page read (search for "dia-sidebar"), so a page that reads badly can be diagnosed
   function logPageRead(pg, why) {
     try {
-      const t = String(pg?.text || ""), i = t.indexOf("\n\n=== PAGE TEXT ===");
-      const screen = t.startsWith("=== WHAT'S ON SCREEN") && i > 0 ? t.slice(0, i).split("\n").slice(1) : [];
+      const t = String(pg?.text || ""), sc = screenOf(t), kinds = dataKinds(t);
+      const screen = sc ? sc.split("\n").slice(1) : [];
       console.log(`[dia-sidebar] read the page (${why}): ${t.length} characters, ${pg?.links?.length || 0} links, ${screen.length} on-screen items` +
+        (kinds.length ? `, the page's own data (${kinds.join(", ")})` : "") + (pageKind(pg) ? `; treated as: ${pageKind(pg)}` : "") +
         (screen.length ? "\n  " + screen.slice(0, 12).join("\n  ") + (screen.length > 12 ? "\n  …" : "") : "") + (gameHints(t) ? "\n  worked out: " + gameHints(t) : ""));
     } catch {}
+  }
+  const isPdfTab = (browser, url) => { try { if (browser.documentContentType === "application/pdf") return true; } catch {} return /^(?:https?|file):[^?#]*\.pdf(?:$|[?#])/i.test(url); };
+  async function readPdfTab(browser, url) {
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const r = await fetch(url, { credentials: "include", signal: ctrl.signal });
+      if (!r.ok) return null;
+      const buf = await r.arrayBuffer();
+      if (buf.byteLength > 60e6) return null;
+      const text = await pdfText(buf);
+      if (!text || text.length < 40) return null; // a scanned PDF has no text layer: nothing better than the viewer
+      const name = decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || "PDF");
+      return { title: browser.contentTitle || name, url, text: text.slice(0, MAX_CHARS * 2), links: [], pdf: true };
+    } catch (e) { console.warn("[dia-sidebar] couldn't read the PDF file, reading the viewer instead", e); return null; }
+    finally { clearTimeout(timer); }
   }
   async function getPageText(browser) {
     const url = browser.currentURI.spec;
     const vid = ytId(url);
     if (vid) return getYouTubeTranscript(browser, url); // throws on no transcript (handled by caller)
+    // A PDF open in Firefox's viewer: the viewer only has the text of the few pages it has drawn so far, so the file itself is read
+    // (up to 40 pages). If that fails (a sign-in, a very large file), what the viewer shows is read as before.
+    if (isPdfTab(browser, url)) { const pdf = await readPdfTab(browser, url); if (pdf) return pdf; }
     try {
       const doc = browser.contentDocument;
       const text = doc?.body ? extractFromDocument(doc) : "";
@@ -2195,7 +2398,9 @@
   // Reduce long text to its most informative lines/sentences with a cheap local TF ranking (no
   // LLM), so a long video/page is summarized in ONE model pass instead of many slow map-reduce
   // calls. Keeps original order (and any leading [mm:ss] timestamps) so "key moments" still work.
-  function condense(text, budget) {
+  // spread: give each stretch of the text its share first (a summary of a long video or article then covers all of it, instead of
+  // whichever stretch uses the most frequent words)
+  function condense(text, budget, spread = false) {
     if (text.length <= budget) return text;
     let units = text.split("\n").map((s) => s.trim()).filter(Boolean);
     if (units.length < 6) units = (text.match(/[^.!?。！？]+[.!?。！？]+/g) || [text]).map((s) => s.trim()).filter(Boolean);
@@ -2213,10 +2418,18 @@
         return { u, i, score: ws.reduce((a, w) => a + (freq.get(w) || 0), 0) / Math.sqrt(ws.length || 1) };
       })
       .sort((a, b) => b.score - a.score);
-    const picked = [];
+    const picked = [], taken = new Set();
     let used = 0;
+    if (spread && units.length > 12) {
+      const k = Math.max(4, Math.min(12, Math.round(budget / 400))), share = budget / k, per = new Array(k).fill(0);
+      for (const s of scored) {
+        const b = Math.min(k - 1, Math.floor((s.i * k) / units.length));
+        if (per[b] + s.u.length + 1 > share) continue;
+        picked.push(s); taken.add(s); per[b] += s.u.length + 1; used += s.u.length + 1;
+      }
+    }
     for (const s of scored) {
-      if (used + s.u.length + 1 > budget) continue;
+      if (taken.has(s) || used + s.u.length + 1 > budget) continue;
       picked.push(s);
       used += s.u.length + 1;
       if (used >= budget * 0.98) break;
@@ -2229,16 +2442,34 @@
   // plain condense would drop because its lines share few words with the rest of the page. With a query, the passages that
   // matter for it are kept; otherwise the most informative lines.
   const PAGE_TEXT_SEP = "\n\n=== PAGE TEXT ===\n";
+  // The page as the reader returns it: [the page's own data] [what's on screen] then "=== PAGE TEXT ===" and the text (the first two
+  // only when there are any). A video is "Video title: …" (title, channel, length, chapters), a line saying the transcript follows, then it.
+  const pageHeadEnd = (t) => (String(t || "").startsWith("=== ") ? String(t).indexOf(PAGE_TEXT_SEP) : -1);
+  function screenOf(t) {
+    t = String(t || "");
+    const e = pageHeadEnd(t), s = t.indexOf("=== WHAT'S ON SCREEN");
+    return s >= 0 && e > s ? t.slice(s, e) : "";
+  }
+  const dataKinds = (t) => ((String(t || "").match(/^=== THE PAGE'S OWN DATA \(exact facts the site provides: ([^)]*)\) ===/) || [])[1] || "").split(", ").filter(Boolean);
   function fitPage(text, size, query) {
     text = String(text || "");
     if (text.length <= size) return text;
-    const shorten = (t, n) => (n < 200 ? t.slice(0, Math.max(0, n)) : query ? focusText(t, query, n) : condense(t, n));
-    const i = text.startsWith("=== WHAT'S ON SCREEN") ? text.indexOf(PAGE_TEXT_SEP) : -1;
+    // without a question to focus on (a summary, key moments), the text is shortened evenly, so it still covers the start, the middle and the end
+    const shorten = (t, n) => (n < 200 ? t.slice(0, Math.max(0, n)) : query ? focusText(t, query, n) : condense(t, n, true));
+    // what comes before the text proper always stays: the page's data and what's on screen, or a video's title, length and chapters
+    // (shortening a long transcript used to drop them like any other line)
+    let i = pageHeadEnd(text), sep = PAGE_TEXT_SEP, tail = "";
+    const video = text.startsWith("Video title:");
+    if (video) {
+      const m = text.indexOf("\n\nThis is the spoken transcript"), e = m > 0 ? text.indexOf(":\n", m) : -1;
+      if (e > 0) { tail = text.slice(m, e + 2); i = m; sep = ""; }
+    }
     if (i < 0) return shorten(text, size);
     let head = text.slice(0, i);
-    const room = Math.floor(size * 0.5);
-    if (head.length > room) head = head.slice(0, head.lastIndexOf("\n", room) > 0 ? head.lastIndexOf("\n", room) : room);
-    return head + PAGE_TEXT_SEP + shorten(text.slice(i + PAGE_TEXT_SEP.length), size - head.length - PAGE_TEXT_SEP.length);
+    const room = Math.floor(size * (video ? 0.35 : 0.5)) - tail.length;
+    if (head.length > room) head = head.slice(0, head.lastIndexOf("\n", room) > 0 ? head.lastIndexOf("\n", room) : Math.max(0, room));
+    const rest = text.slice(i + (video ? tail.length : sep.length));
+    return head + sep + tail + shorten(rest, size - head.length - sep.length - tail.length);
   }
 
   // ---------- helpers shared by the markdown renderer ----------
@@ -2962,7 +3193,12 @@
   function aboutPage(msg, page, prevSkipped) {
     const t = String(msg || "").replace(/[’‘]/g, "'");
     if (!page || page.none || !page.text) return { about: true, why: "no page" };
-    if (isPuzzlePage(page)) return { about: true, why: "a puzzle you're playing: every message is about its board" };
+    // pages that every message is about: a puzzle you're playing (its board), a video (a transcript is speech, so questions rarely use
+    // its words: "what's his main argument?"), and the email you have open ("make it more formal")
+    const kind = pageKind(page);
+    if (kind === "puzzle") return { about: true, why: "a puzzle you're playing: every message is about its board" };
+    if (kind === "video") return { about: true, why: "a video: every message is about it" };
+    if (kind === "mail") return { about: true, why: "the email you have open" };
     if (PAGE_NOUN.test(t) || PAGE_TASK.test(t) || ABOUT_PAGE.test(t)) return { about: true, why: "points at the page" };
     if (linkIntent(t).wants) return { about: true, why: "asks about links" };
     const terms = [...new Set(ftokens(t))].filter((w) => !QGENERIC.has(w) && !EVERYDAY.has(w) && !/^\d{1,2}$/.test(w));
@@ -3011,7 +3247,8 @@
   // A page that is mostly links (a news front page, Hacker News, a link roundup): little text for each link it has.
   function isLinkHub(page) {
     const content = (page?.links || []).filter((l) => l.kind !== "nav").length;
-    const body = String(page?.text || "").replace(/^=== WHAT'S ON SCREEN[\s\S]*?\n\n=== PAGE TEXT ===\n/, "").length;
+    const pt = String(page?.text || ""), e = pageHeadEnd(pt);
+    const body = (e >= 0 ? pt.slice(e + PAGE_TEXT_SEP.length) : pt).length;
     return content >= 8 && body / content < 150;
   }
   // the links to open for a request that's about the page's links in general: the most relevant first, taking from each site in
@@ -3341,6 +3578,65 @@
   const REFUSAL_RE = /^(?:(?:i'm |i am )?(?:so |very )?sorry|i apologi[sz]e|apologies|unfortunately)?[\s,.!]*(?:but\s+)?(?:as an ai[^,.]*,\s*)?(?:i|i'm|i am)\s+(?:can(?:no|')t|cannot|am unable to|'m unable to|unable to|won't|will not|am not able to|'m not able to|not able to)\s+(?:help|assist|provide|answer|respond|comply|do that|engage|support|discuss|fulfil|create|generate|continue)/i;
   const isRefusal = (t) => { const x = String(t || "").replace(/[’‘]/g, "'").trim(); return x.length > 0 && x.length < 400 && REFUSAL_RE.test(x); };
   const isGuardrailError = (e) => /guardrail|unsafe|safety|content policy|sensitive content/i.test(String(e?.message || e));
+  // ----- scaling a recipe, done exactly in code -----
+  // "Double it", "half the recipe", "for 6 people": small models get fractions wrong (1 1/2 cups doubled is not 2 1/2 cups), so when the
+  // page has a recipe (from the site's own data) and the question scales it, every amount is worked out here and handed over as a fact.
+  const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
+  const VULGAR = { "½": 1 / 2, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 1 / 4, "¾": 3 / 4, "⅛": 1 / 8, "⅜": 3 / 8, "⅝": 5 / 8, "⅞": 7 / 8, "⅕": 1 / 5 };
+  const QTY = "\\d+\\s+\\d+\\/\\d+|\\d+\\s*[½⅓⅔¼¾⅛⅜⅝⅞⅕]|\\d+\\/\\d+|[½⅓⅔¼¾⅛⅜⅝⅞⅕]|\\d+(?:\\.\\d+)?";
+  const QTY_RE = new RegExp(`^(${QTY})(?:\\s*(?:-|–|to)\\s*(${QTY}))?(?=\\s|[a-zA-Z(]|$)\\s*(.*)$`);
+  const METRIC = /^(?:g|gr|grams?|kg|kilos?|kilograms?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|cl|dl)\b/i;
+  function parseQty(s) {
+    s = String(s).trim();
+    let m = s.match(/^(\d+)\s+(\d+)\/(\d+)$/);
+    if (m) return +m[1] + m[2] / m[3];
+    if ((m = s.match(/^(\d+)\s*([½⅓⅔¼¾⅛⅜⅝⅞⅕])$/))) return +m[1] + VULGAR[m[2]];
+    if ((m = s.match(/^(\d+)\/(\d+)$/))) return m[1] / m[2];
+    if (VULGAR[s] != null) return VULGAR[s];
+    return /^\d+(?:\.\d+)?$/.test(s) ? +s : NaN;
+  }
+  // cups and spoons in kitchen fractions (1 1/2, 3/4, 2/3); grams and millilitres as plain numbers
+  function fmtQty(n, metric) {
+    if (metric) return n >= 10 ? String(Math.round(n)) : String(Math.round(n * 10) / 10);
+    const whole = Math.floor(n + 1e-9), f = n - whole;
+    const FR = [[0, ""], [1 / 8, "1/8"], [1 / 4, "1/4"], [1 / 3, "1/3"], [3 / 8, "3/8"], [1 / 2, "1/2"], [5 / 8, "5/8"], [2 / 3, "2/3"], [3 / 4, "3/4"], [7 / 8, "7/8"], [1, ""]];
+    let best = FR[0];
+    for (const x of FR) if (Math.abs(f - x[0]) < Math.abs(f - best[0])) best = x;
+    const w = best[0] === 1 ? whole + 1 : whole;
+    return w && best[1] ? `${w} ${best[1]}` : best[1] || String(w);
+  }
+  function recipeHints(ask, text) {
+    const m = String(text || "").match(/^=== THE PAGE'S OWN DATA \(exact facts the site provides: [^)]*\brecipe\b[^)]*\) ===\n([\s\S]*?)(?:\n\n=== |$)/);
+    if (!m) return "";
+    const words = (s) => String(s || "").toLowerCase().replace(new RegExp(`\\b(${Object.keys(NUM_WORDS).join("|")})\\b`, "g"), (w) => NUM_WORDS[w]);
+    const q = words(ask).replace(/double[- ]?check|half (?:an? )?(?:hour|minute|day|way)|halfway/g, " ");
+    const makes = parseFloat((m[1].match(/^Makes: (\d+(?:\.\d+)?)/m) || [])[1]) || 0;
+    const aboutAmounts = /\b(?:recipe|batch|it|this|amounts?|ingredients?|quantit(?:y|ies)|portions?|servings?|scale|make|cook|bake)\b/.test(q);
+    let f = 0;
+    if (/\b(?:double|doubled|twice)\b|\b2x\b|\bx2\b/.test(q) && aboutAmounts) f = 2;
+    else if (/\b(?:triple|tripled)\b|\b3x\b|\bx3\b/.test(q) && aboutAmounts) f = 3;
+    else if (/\b(?:quadruple|quadrupled)\b|\b4x\b|\bx4\b/.test(q) && aboutAmounts) f = 4;
+    else if (/\b(?:half|halve|halved)\b/.test(q) && aboutAmounts) f = 0.5;
+    else {
+      const n = q.match(/\b(?:for|feed|feeds|serve|serves|serving)\s+(\d{1,3})\b|\b(\d{1,3})\s+(?:people|persons?|servings?|portions?|guests?|adults|kids|of us)\b/);
+      const want = n ? +(n[1] || n[2]) : 0;
+      if (want && makes) f = want / makes;
+      else { const x = q.match(/\b(\d+(?:\.\d+)?)\s?x\b|\bx\s?(\d+(?:\.\d+)?)\b|\btimes\s+(\d+(?:\.\d+)?)\b/); if (x && aboutAmounts) f = +(x[1] || x[2] || x[3]); }
+    }
+    if (!f || f === 1 || f > 50) return "";
+    const items = m[1].split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+    if (!items.length) return "";
+    const out = items.map((l) => {
+      const p = words(l).match(QTY_RE);
+      if (!p) return `${l} (no amount to scale)`;
+      const a = parseQty(p[1]), b = p[2] ? parseQty(p[2]) : NaN, rest = l.slice(l.length - p[3].length);
+      if (!isFinite(a)) return l;
+      const metric = METRIC.test(rest);
+      return `${fmtQty(a * f, metric)}${isFinite(b) ? "–" + fmtQty(b * f, metric) : ""} ${rest}`.trim();
+    });
+    const how = f === 2 ? "doubled" : f === 3 ? "tripled" : f === 0.5 ? "halved" : `scaled by ${Math.round(f * 100) / 100}`;
+    return `The recipe ${how}${makes ? ` (makes ${fmtQty(makes * f, true)} instead of ${makes})` : ""}, worked out in code, so use these amounts exactly: ${out.join("; ")}.`;
+  }
   // ----- arithmetic and date maths, done exactly in code -----
   // Small models get sums, percentages and "how many days until" wrong with total confidence, so when the question contains one the
   // result is worked out here and handed over as a fact (it also counts as a source for the answer check).
@@ -3410,9 +3706,9 @@
     const num = t.match(/\b(?:No\.|Puzzle|Game)\s?#?\s?(\d{3,5})\b|#(\d{3,5})\b/i);
     const day = t.match(/\b(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)?[a-z]*,?\s*(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2}),?\s+(20\d\d)\b/);
     const puzzle = [num ? `No. ${num[1] || num[2]}` : "", day ? `${day[1]} ${day[2]}, ${day[3]}` : ""].filter(Boolean).join(", ");
-    if (!t.startsWith("=== WHAT'S ON SCREEN")) return puzzle ? `The page shows puzzle ${puzzle}.` : "";
+    const block = screenOf(t);
+    if (!block) return puzzle ? `The page shows puzzle ${puzzle}.` : "";
     if (puzzle) out.push(`The page shows puzzle ${puzzle}.`);
-    const block = t.slice(0, t.indexOf("\n\n=== PAGE TEXT ===") > 0 ? t.indexOf("\n\n=== PAGE TEXT ===") : t.length);
     const ORD = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
     // Wordle-style tiles: "1st letter, C, correct"
     const tiles = [...block.matchAll(/^(\d)(?:st|nd|rd|th) letter, ([a-z]), (correct|present|absent)\b/gim)].map((m) => ({ pos: +m[1] - 1, l: m[2].toUpperCase(), st: m[3].toLowerCase() }))
@@ -3468,8 +3764,8 @@
   // less reliably than the facts. They're left out of its prompt; the guesses and everything else on screen stay.
   const TILE_LINE = /^(?:\d(?:st|nd|rd|th) letter, [a-z], |Row \d+, tile \d: |(?:add )?[a-z](?: \[[a-z]\])? \((?:correct|present|absent)\)$)/i;
   function leanBoard(text) {
-    const t = String(text || ""), i = t.indexOf(PAGE_TEXT_SEP);
-    if (!t.startsWith("=== WHAT'S ON SCREEN") || i < 0 || !/\bWord game board\b/.test(gameHints(t))) return t;
+    const t = String(text || ""), i = pageHeadEnd(t);
+    if (i < 0 || !screenOf(t) || !/\bWord game board\b/.test(gameHints(t))) return t;
     return t.slice(0, i).split("\n").filter((l) => !TILE_LINE.test(l)).join("\n") + t.slice(i);
   }
   // ----- checking an answer against its sources in plain code (no model involved) -----
@@ -3573,10 +3869,10 @@
     const line = (m) => `${m.role === "assistant" ? "Assistant" : "User"}: ${(m.label || m.content || "").replace(/\s+/g, " ").slice(0, m.role === "assistant" ? (small ? 220 : 500) : (small ? 160 : 320))}`;
     const history = convo.slice(small ? -5 : -9, -1).map(line).join("\n");
     const excerpt = page?.text ? focusText(page.text, msg, small ? 700 : 1800) : "";
-    const game = dailyGame(page);
+    const game = whichGame(page);
     const ctx = `Today is ${todayLong()}.\n` +
       (page?.title ? `Page the user is on: ${page.title}${page.url ? " (" + hostOf(page.url) + ")" : ""}\n` : "") +
-      (game ? `This is today's ${game}, a daily puzzle: the query must name the game and today's date (e.g. "${game.toLowerCase()} hint ${todayQuery()}"), or it will find hints for another day.\n` : "") +
+      (game ? `This is ${game.day.today ? "today's " : ""}${game.name}${game.day.today ? "" : ", " + game.day.long}, a daily puzzle.${game.about ? " " + game.about : ""} The query must name exactly this game and ${game.day.today ? "today's date" : "this puzzle's date"} (e.g. "${game.q} hint ${game.day.query}"), or it will find hints for another game or another day.\n` : "") +
       (excerpt ? `Page excerpt:\n${excerpt}\n` : "") +
       (history ? `Conversation so far:\n${history}\n` : "") + `Latest user message: ${msg}`;
     let r;
@@ -3588,7 +3884,7 @@
     let alt = tidyQuery(r.args?.alt || out.match(/ALT:\s*(.+)/i)?.[1], msg);
     if (alt) alt = datedGameQuery(alt, page);
     if (alt && sameQuery(alt, q)) alt = "";
-    if (!alt && game) alt = `${game.toLowerCase()} answer ${todayQuery()}`; // a second angle: hint pages usually also give the answer
+    if (!alt && game) alt = `${game.q} answer ${game.day.query}`; // a second angle: hint pages usually also give the answer
     return { query: q, alt, say: cleanSay(r.args?.say || out.match(/SAY:\s*(.+)/i)?.[1]) };
   }
   // Asks the model whether to search the web or open some of the page's links; returns { query } or { links }.
@@ -4103,7 +4399,6 @@
     dock.dataset.accent = pref("accent", "space") === "neutral" ? "neutral" : "space";
     dock.style.setProperty("--dia-w", dockWidth() + "px");
     dock.style.setProperty("--dia-fs", { small: "13px", large: "15.5px" }[pref("textsize", "medium")] || "14px");
-    dock.classList.toggle("dia-glass", glassOn());
     const wasHidden = dock.hidden;
     dock.hidden = false;
     if (wasHidden && animate) animateDockIn();
@@ -4985,7 +5280,7 @@
         if (r.kind === "image" || sendsRaw(r) || r.loading || (r.pageSource && (m.pageSkipped || !newest))) continue;
         const cap = r.kind === "file" ? (apple ? 3000 : 20000) : r.pageSource ? (apple ? pageCap : 16000) : apple ? 2000 : 8000;
         // the page you're on (re-read just before this message) keeps its on-screen state and the passages about the question
-        const body = r.pageSource ? fitPage(apple ? leanBoard(r.text) : r.text, cap, m.content) : (r.text || "").slice(0, cap);
+        const body = r.pageSource ? fitPage(apple ? leanBoard(r.text) : r.text, cap, wholePageTask(m) ? "" : m.content) : (r.text || "").slice(0, cap);
         t += `\n\n=== ${r.pageSource ? `THE PAGE THE USER IS VIEWING, AS IT IS RIGHT NOW (${r.label || "page"})` : refHead(r)} ===\n${body}`;
       }
       if (m.manage && newest) t += `\n\n=== OPEN TABS ===\n${tabListText(tabSnap)}\n\n${TABS_PROTOCOL}`;
@@ -5015,22 +5310,28 @@
       }
       const apple = provider() === "apple";
       const pageOn = !!(page && !page.none && !lastU?.pageSkipped && (includePage || (lastU?.refs || []).some((r) => r.pageSource)));
-      const puzzle = pageOn && isPuzzlePage(page);
+      const kind = pageOn ? pageKind(page) : "", puzzle = kind === "puzzle";
+      const writing = isWriting(lastU);
       // a game board on the page, worked out in code (letters placed, ruled out, still possible)
       const game = !resuming && pageOn ? gameHints(page.text) : "";
-      const gameNote = game ? `(${game})` : "";
+      // and which game it is (the Midi, not the Mini), said next to the page: the on-device model has it in its instructions instead
+      const which = !resuming && puzzle && !apple ? gameLine(page) : "";
+      const gameNote = game || which ? `(${[which, game].filter(Boolean).join(" ")})` : "";
       // the page's links, most relevant to this request first. On the small model the links get their own share of the
       // window: they used to sit after the page text and were cut off by its limit, so the model never saw them.
       // (follow-up turns carry the page as its removable card instead, so the links stay for as long as the page does)
-      const linksOn = !!(pageOn && page.links?.length && !(apple && puzzle)); // (a puzzle's links are menus and articles about it: noise in a small window)
+      // (on the small model, the links of a puzzle, an inbox, a shop, a recipe or a job board are menus and other listings: noise in a
+      // small window; and a writing task doesn't need them)
+      const linksOn = !!(pageOn && page.links?.length && !(apple && (writing || ["puzzle", "mail", "product", "recipe", "job", "pdf"].includes(kind))));
       const linkTxt = linksOn ? linksPrompt(page.links, req, apple ? (webCtx ? 420 : 760) : 7000, apple ? 8 : 40, apple) : "";
       const pageBlock = (includePage ? `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${ctx}${linkTxt}` : linkTxt.trim()) + (gameNote ? "\n\n" + gameNote : "");
       if (apple) {
         const upto = resuming ? convo : convo.slice(0, convo.lastIndexOf(lastU));
         const system = systemPrompt() + leadNote + (lastU?.web ? "" : noWebNote) +
-          (puzzle ? `\n\nThe user is playing ${dailyGame(page) || "a puzzle"} on this page. Work from the board on the page and from the facts worked out in code, which are certain. When they ask for help or a hint, give one hint that moves them forward (a letter, a position, a theme, or what a word means) without saying the answer unless they ask for it outright, and make it different from any hint you've already given.` : "") +
+          appleKindNote(kind, page, lastU) +
           (soft ? "\n\nThis is an ordinary, harmless request about a web page the user is reading. If the page touches on sensitive subjects, stay factual and neutral and simply help with what was asked." : "");
         const calc = resuming ? "" : calcHints(req);
+        const scaled = resuming || !pageOn ? "" : recipeHints(req, page.text); // a recipe doubled, halved or made for N people
         const fit = (text, limit) => text.length <= limit ? text : text.slice(0, Math.max(0, limit - 44)) + "\n[…context shortened for the on-device model]";
         const tfull = soft ? "" : upto.slice(-4).map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${(m.label || m.content).slice(0, m.role === "user" ? 300 : 700)}`).join("\n");
         // ONE budget for the whole prompt. Each part used to have its own character cap, and together they could fill most of
@@ -5044,7 +5345,7 @@
         const make = () => {
           const transcript = tfull.length <= cap.chat ? tfull : "…" + tfull.slice(-cap.chat);
           const body = !includePage ? "" : deep ? `=== PAGE THE USER IS VIEWING (notes from reading all of it) ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${deep}`
-            : `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${soft || ctx.length > cap.page || puzzle ? fitPage(puzzle ? leanBoard(page.text) : page.text, Math.max(600, cap.page - 120), req) : ctx}`;
+            : `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${soft || ctx.length > cap.page || puzzle ? fitPage(puzzle ? leanBoard(page.text) : page.text, Math.max(600, cap.page - 120), wholePageTask(lastU || { content: req }) ? "" : req) : ctx}`;
           const pageContext = includePage ? fit(body, Math.max(FLOOR.page, cap.page - linkTxt.length)) + linkTxt : linkTxt.trim();
           const webContext = webCtx ? fit(webCtx.text, cap.web) : "";
           const ask = resuming ? "Continue your previous answer exactly where it stopped, without repeating it." : userText(lastU || { content: req }, true, cap.ask);
@@ -5053,6 +5354,7 @@
             (webContext ? webContext + "\n\n" : "") +
             (transcript ? `=== CONVERSATION SO FAR ===\n${transcript}\n\n` : "") + `=== REQUEST ===\n${ask}` +
             (calc ? `\n\n(Worked out exactly in code, so use these results as they are: ${calc})` : "") +
+            (scaled ? `\n\n(${scaled})` : "") +
             (gameNote ? "\n\n" + gameNote : "") +
             (!resuming && effort() >= 2 && (pageContext || webContext) ? "\n\n(Any facts you state about the page or sources must come only from the material above: copy names and numbers exactly, and say so if something isn't covered.)" : "");
           return { content, transcript, ask };
@@ -5069,7 +5371,8 @@
         return {
           system, pageBlock: "", web: false,
           // everything the answer may legitimately draw on, kept whole (not cut to the window) so the answer can be checked against it
-          evidence: puzzle && !webCtx ? null : ((pageOn && page.text) || deep || webCtx?.sources?.length) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, built.transcript, calc, game].join("\n"), sources: webCtx?.sources || [] } : null,
+          // (nothing to check a puzzle hint or a draft against: neither is meant to be in the page)
+          evidence: (puzzle && !webCtx) || writing ? null : ((pageOn && page.text) || deep || webCtx?.sources?.length) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, built.transcript, calc, scaled, game].join("\n"), sources: webCtx?.sources || [] } : null,
           messages: [{ role: "user", content: built.content }],
         };
       }
@@ -5426,7 +5729,7 @@
           const sameUrl = (a, b) => a.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase() === b.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase();
           // Pages change while you use them (a game board, a form, a live score), so a follow-up re-reads the tab first instead of
           // answering from what it looked like at the first message.
-          if (!prior && page && !page.none && !page.youtube && lastU !== firstU && !lastU?.pageSkipped && (lastU?.refs || []).some((r) => r.pageSource) && page.url && srcUrl() && sameUrl(srcUrl(), page.url)) {
+          if (!prior && page && !page.none && !page.youtube && !page.pdf && lastU !== firstU && !lastU?.pageSkipped && (lastU?.refs || []).some((r) => r.pageSource) && page.url && srcUrl() && sameUrl(srcUrl(), page.url)) {
             const rs = flow.begin("Reading the page again", { kind: "read", ico: "clip", done: "Read the page again" });
             try {
               const fresh = await getPageText(src.linkedBrowser);
@@ -5449,13 +5752,16 @@
           if (offPage.length) block.insertBefore(h("div", { className: "dia-note", textContent: "That address isn't a link on this page, so I haven't opened it. Press the globe if you'd like me to go online." }), answerEl);
           // High and Max read most of a page's links, not just two or three: when the request is about the links in general ("what do
           // these links say", "read the sources"), or it asks about a page that is mostly links (a front page, a roundup)
-          const puzzle = isPuzzlePage(searchPage);
-          const wideLinks = !puzzle && effort() >= 3 && !rawIntent.urls.length && !rawIntent.ord.length && !!searchPage?.links?.length &&
+          const kind = pageKind(searchPage), puzzle = kind === "puzzle", writing = isWriting(lastU), noCheck = writing || isExplaining(lastU);
+          // Pages where an ordinary question is answered from the page itself, and its links (menus, other products, other emails, the
+          // puzzle's own articles) don't help: no extra model call to look through them. Links are still opened when you ask for them.
+          const fromPage = puzzle || writing || ["mail", "video", "pdf", "recipe", "product", "job"].includes(kind);
+          const wideLinks = !fromPage && effort() >= 3 && !rawIntent.urls.length && !rawIntent.ord.length && !!searchPage?.links?.length &&
             (intent.textWants || (isLinkHub(searchPage) && (ABOUT_PAGE.test(askText) || /\b(?:what'?s|anything|stories|articles|posts|headlines|news)\b/i.test(askText))));
           if (wideLinks) intent.wants = intent.textWants = true;
           const linkSearch = intent.wants;
           // (on a puzzle without the globe, the page's links are only opened when you ask for them outright)
-          const skipRouter = !linkSearch && !canWeb && (puzzle || askText.trim().length < 6 || ABOUT_PAGE.test(askText));
+          const skipRouter = !linkSearch && !canWeb && (fromPage || askText.trim().length < 6 || ABOUT_PAGE.test(askText));
           const runFallback = async () => {
             if (skipRouter) return;
             const apple = provider() === "apple";
@@ -5581,7 +5887,7 @@
           }
           // High effort on the small on-device model: read the whole page in parts, keep notes for this question
           let deep = null;
-          if (provider() === "apple" && effort() >= 3 && !prior && lastU === firstU && lastU?.pageContext !== false && page && !page.none && !puzzle && page.text.length > chunkSize() * 1.3) {
+          if (provider() === "apple" && effort() >= 3 && !prior && lastU === firstU && lastU?.pageContext !== false && page && !page.none && !puzzle && !writing && page.text.length > chunkSize() * 1.3) {
             const ds = flow.begin("Reading the whole page in parts", { kind: "read", done: "Read the whole page" });
             try { deep = (await deepRead(lastU?.content || pref("prompt", DEFAULT_PROMPT), page.text, signal, (i, n) => ds.set(`Reading the page in parts (${i}/${n})`))) || null; }
             catch (e) { if (signal.aborted) throw e; deep = null; }
@@ -5649,7 +5955,9 @@
                 // Apple's safety filter refused: try once more with a leaner, neutral request
                 if (!soft && isRefusal(said)) { unsay(at); soft = true; continue; }
                 // High and Max: what you just watched stream is the draft; check it, and replace it only if something was wrong
-                if (effort() >= 3 && said && !isRefusal(said) && reqNow.evidence) { // (nothing to check against: a hint on a puzzle)
+                // (not when there's nothing to check against, nor for writing and explaining: a draft, an analogy or a flashcard isn't
+                // meant to be in the page, and the checker used to strip them out)
+                if (effort() >= 3 && said && !isRefusal(said) && reqNow.evidence && !noCheck) {
                   clearTimeout(paintTimer); paintTimer = null;
                   if (acc.length > shown) paint();
                   const fixed = await checkAndFix(reqNow, said, signal, setStatus, effort() >= 4 ? 2 : 1);
@@ -6044,7 +6352,7 @@
       logEl.querySelector(".dia-empty")?.remove();
       const url = srcUrl();
       if (!url) return;
-      const vid = isVid(), game = !vid && GAME_URL.test(url);
+      const vid = isVid(), game = !vid && (GAME_URL.test(url) || isPuzzleUrl(url));
       const sk = (id, list = SKILLS) => list.find((x) => x.id === id);
       const items = vid ? [sk("yt-summarize", YT_SKILLS), sk("yt-moments", YT_SKILLS), sk("yt-tldr", YT_SKILLS)].map((x) => ({ label: x.name, run: () => runSkill(x) }))
         : game ? [
@@ -6054,7 +6362,7 @@
         ]
         : [sk("summarize"), sk("takeaways"), sk("simple")].map((x) => ({ label: x.name, run: () => runSkill(x) }));
       for (const c of store.skills().slice(0, 2)) items.push({ label: c.name, run: () => runSkill({ ...c, custom: true }) });
-      const title = vid ? "Ask about this video" : game ? "Stuck on the puzzle?" : "Ask about this page";
+      const title = vid ? "Ask about this video" : game ? `Stuck on ${whichGame({ url })?.short || "the puzzle"}?` : "Ask about this page";
       logEl.append(h("div", { className: "dia-empty" },
         h("div", { className: "dia-empty-title", textContent: title }),
         h("div", { className: "dia-suggest" }, ...items.map((it, i) =>
@@ -6509,9 +6817,7 @@
       try { new MutationObserver(queueJump).observe(logEl, { childList: true, subtree: true, characterData: true }); } catch {}
       const footEl = h("div", { className: "dia-foot" }, jumpBtn, composerEl);
       panel = h("div", { className: "dia-panel", hidden: true }, head, logEl, footEl, dropzone);
-      // With Liquid Glass the header and the message box float over the chat, which scrolls underneath them (so the glass has
-      // something to show through). The chat keeps that much room at its top and bottom, and stays pinned to the newest message
-      // when the message box grows.
+      // when the message box grows (a long message, attachments), the chat it pushes up stays pinned to the newest message
       let measureTimer = 0, footH = -1;
       const measure = () => {
         measureTimer = 0;
@@ -6519,11 +6825,10 @@
         if (wait > 0) { measureTimer = setTimeout(measure, wait + 16); return; } // still growing: once, when it has settled
         const fh = Math.ceil(footEl.getBoundingClientRect().height);
         if (fh === footH) return;
+        const grew = footH < 0 ? 0 : Math.max(0, fh - footH);
         footH = fh;
-        const stick = nearBottom();
-        panel.style.setProperty("--dia-head-h", Math.ceil(head.getBoundingClientRect().height) + "px");
-        panel.style.setProperty("--dia-foot-h", fh + "px");
-        if (stick) scrollDown(false);
+        // the chat has already lost that much height, so it was at the bottom if it is within that much more of it now
+        if (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80 + grew) scrollDown(false);
       };
       try { new ResizeObserver(() => { if (!measureTimer) measureTimer = setTimeout(measure, 0); }).observe(footEl); } catch {}
       // drag files, tabs (from the tab strip or Zen's sidebar) or whole tab groups onto the sidebar

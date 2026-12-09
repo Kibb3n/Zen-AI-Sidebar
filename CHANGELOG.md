@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.9.0
+
+**Knows what it's reading.** The page reader picks up more, and on Apple Intelligence each kind of page gets help fitted to it: the right part of the page, the right checks, and a line telling the model what it's looking at. If you're curious, the Browser Console says what each page was treated as.
+
+- **Knows exactly which game.** On NYT Games it goes by the page address, so the Midi is the Midi, not the Mini, whatever the page's menus mention. Every model is told which game it is, what it is (the Midi is newer than the on-device model), and which of its neighbours it isn't. That covers the Mini, Midi and daily crossword, Connections and Connections: Sports Edition, and the other NYT, LinkedIn and Guardian games. With no telling address, it goes by the title, then by the board's size (a 5×5 grid on the NYT is the Mini, 9×9 the Midi, 15×15 the daily). Hint searches name the right game, and an archive puzzle's own date instead of today's. The empty chat says which game it found ("Stuck on the Midi?").
+- **Puzzles on any site.** Puzzle help (from the board, without looking through the page's links or checking hints away) now works beyond NYT: LinkedIn games, the Guardian, Washington Post, LA Times, USA Today, The Atlantic, Merriam-Webster and New Yorker puzzles, Puzzmo, Wordle Unlimited and other Wordle-likes, Sudoku and crossword sites, Minesweeper, chess puzzles, GeoGuessr and more. Elsewhere, a page whose address or title says it's a puzzle and that has a board on screen counts too, as does any recognised Wordle board, letter hive, or grid of crossword or sudoku boxes.
+- **Email.** In Gmail, Outlook, iCloud Mail, Proton Mail, Yahoo, Fastmail and HEY, the inbox's links aren't looked through. Follow-ups like "make it more formal" keep the email. A reply comes as just the email, in your voice, without a subject line or [Your Name] placeholders.
+- **Writing anywhere.** "Reply to this", "rewrite it", "make it shorter", "translate this", "proofread": the result is just the finished text, ready to paste. It's no longer fact-checked against the page or tagged "Heads-up: I couldn't find 3pm", since a draft isn't meant to be on the page, and nothing is looked up or read in parts first.
+- **Explaining and studying.** At High and Max, the fact-checker no longer strips the analogy out of Explain simply, or the cards out of Flashcards. Figures are still checked.
+- **Videos and summaries.** Follow-up questions about a video keep its transcript (a question rarely uses the speaker's words). When a long transcript or article is shortened for the small model, a summary covers the start, middle and end evenly instead of whichever stretch repeats the most words. A video's title, length and chapters are always kept, and "summarize in bullet points" no longer picks out lines that mention bullets.
+- **Shopping.** The product's own data (name, brand, price, availability, rating and number of reviews) comes first, including Amazon's product fields. Spec tables are read, and other products' links aren't looked through.
+- **Recipes.** The ingredients, steps, times and servings from the recipe's own data come first, instead of being lost in the life story around them. "Double it", "halve it" or "for 6 people" gets every amount worked out in code, in kitchen fractions (1 1/2 cups doubled is 3 cups).
+- **Discussions.** On Reddit, Hacker News, X, Bluesky, Threads, Stack Overflow and similar sites, the whole thread is read, not just the first post. Hacker News comments keep their first paragraph and their author's name. Answers say what commenters think, as their views, not as facts.
+- **Code and docs.** Code keeps its line breaks (it was squashed onto one line), and GitHub's file view is read. The model quotes code and names exactly.
+- **PDFs.** A PDF open in Firefox's viewer is read from the file, up to 40 pages, instead of only the few pages the viewer had drawn. Follow-ups don't download it again.
+- **Tables, job posts, events and places.** Table rows are read on every page (Wikipedia infoboxes, standings, schedules), as are definition lists. Job posts lead with the title, employer, location, pay and type, events with dates, place and tickets, and restaurants and shops with their address, hours and rating.
+
+**Liquid Glass is gone.** The message box, header and menus are back to the plain look on every Mac, and the setting is removed.
+
 ## 1.8.1
 
 **Puzzles on Apple Intelligence**

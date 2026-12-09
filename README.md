@@ -16,9 +16,9 @@ It works on macOS, Windows and Linux with Gemini, Claude, OpenAI, DeepSeek, Olla
 - **Follows links.** Say "open the second source" or paste a link that's on the page.
 - **Shows its work.** A small activity line shows what it's doing (reading, searching, thinking), and you can expand it to see every page it opened.
 - **Checks itself.** On Apple Intelligence it checks figures, dates and quotes against the page and sources, and flags anything it can't find.
+- **Knows what it's reading.** Emails, recipes, products, job posts, discussions, code, PDFs, videos and puzzles are each handled in their own way: the site's own data (prices, ingredients, pay) comes first, tables and code are read properly, and on Apple Intelligence the help fits the page (a reply ready to paste, a recipe scaled in code, a puzzle hint from the board). On NYT Games it knows exactly which game you're on, the Midi as well as the Mini.
 - **Skills and mentions.** Saved prompts with `/`, and `@` to mention tabs or shape the answer (`@list`, `@steps`, `@table`).
 - **Looks native.** It sits on the opposite side from your tab sidebar, matches your Zen space colours, and keeps history on your computer (optional).
-- **Liquid Glass on macOS Tahoe.** On a Mac with macOS 26 or later, the message box and menus become frosted glass, tinted with your space colour, and the chat scrolls beneath them. Never on Windows or Linux.
 
 ## Install
 
