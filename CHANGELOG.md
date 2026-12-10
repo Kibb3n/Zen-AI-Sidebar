@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.0
+
+**A settings page that isn't a mess**
+- **Nothing overlaps any more.** Section descriptions were drawn on top of the settings around them, in black boxes. Each section is now a card with a plain heading, and a short explanation sits under the setting it belongs to. The title and Close button stay put while you scroll, on/off settings are switches, and long menu texts are shorter. It works in light and dark, and in narrow windows.
+- **No more "Show advanced options".** The options it was meant to hide showed anyway until you ticked and unticked it. The AFM Server settings are now simply in an Apple Intelligence section at the end (Mac only).
+- **Running the setup guide again asks first.** One click on that box deleted the models you'd added, with their API keys. It's now a button with a confirmation. It also works every time; before, the box stayed ticked and every second click did nothing.
+
+**New name.** The mod is now called Zen AI Sidebar. Your chats, models, Skills and settings carry over.
+
 ## 1.11.0
 
 **NYT Games: right answers instead of guesses**
@@ -65,7 +74,7 @@
 - Chat history, Skills and Models crossfade with the chat instead of blinking, and the answer eases into place when the activity line above it shrinks.
 
 **Answers**
-- **Optional automatic web search.** A new **Web search** setting lets Gemini and Claude search by themselves when a question needs it, as Dia does. It's off by default: the internet is still only used while the globe is on.
+- **Optional automatic web search.** A new **Web search** setting lets Gemini and Claude search by themselves when a question needs it. It's off by default: the internet is still only used while the globe is on.
 - **Claude:** Claude 4.6 and later use Anthropic's newer web search tool (it filters what it reads before answering), falling back to the basic one if a model refuses it. The instructions and earlier conversation are cached, so follow-up messages are faster and cheaper.
 - The page now goes only with the message it's needed for, instead of again with every earlier message of the chat, so long chats about long pages stay smaller.
 
@@ -190,7 +199,7 @@
 First public release.
 
 **Chat with any page**
-- A Dia-style sidebar beside the page you're on. Press ⌘E (Ctrl+E on Windows and Linux).
+- An AI chat sidebar beside the page you're on. Press ⌘E (Ctrl+E on Windows and Linux).
 - Add other tabs, tab groups, links on the page, selected text, screenshots and files (PDF, Word, Excel, PowerPoint, text, images) as context. Leave the current page out and it stays out.
 - YouTube videos are summarised with clickable timestamps.
 - Pause an answer at any time and resume it. Every loading indicator stops the instant you pause, and the next message can be queued while one is being written.

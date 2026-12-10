@@ -1,7 +1,7 @@
 [
   {
     "type": "separator",
-    "label": "**Chat**\n*The assistant only searches the internet while the globe button is on (unless you let Gemini and Claude search by themselves below). Otherwise it uses just the page you're on and the links on that page.*"
+    "label": "**Chat**"
   },
   {
     "property": "mod.dia-sidebar.autosummarize",
@@ -25,58 +25,70 @@
     ]
   },
   {
-    "property": "mod.dia-sidebar.websearch",
-    "label": "Web search",
-    "type": "dropdown",
-    "defaultValue": "manual",
-    "placeholder": false,
-    "options": [
-      {
-        "label": "Only while the globe is on",
-        "value": "manual"
-      },
-      {
-        "label": "Gemini and Claude may also search by themselves when a question needs it",
-        "value": "auto"
-      }
-    ]
+    "property": "mod.dia-sidebar.attachpage",
+    "label": "Attach the current page",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "property": "mod.dia-sidebar.attachselection",
+    "label": "Attach text I select on the page",
+    "type": "checkbox",
+    "defaultValue": true
   },
   {
     "property": "mod.dia-sidebar.entersends",
-    "label": "Press Enter to send (off: Ctrl+Enter sends)",
+    "label": "Send with Enter\n*When this is off, Ctrl+Enter or ⌘Enter sends.*",
     "type": "checkbox",
     "defaultValue": true
   },
   {
     "type": "separator",
-    "label": "**Search provider**\n*Used when the globe is on. Configured alternatives are tried automatically if a search is unavailable or rate-limited.*"
+    "label": "**Search**"
+  },
+  {
+    "property": "mod.dia-sidebar.websearch",
+    "label": "Web search\n*Automatic: Gemini and Claude decide.*",
+    "type": "dropdown",
+    "defaultValue": "manual",
+    "placeholder": false,
+    "options": [
+      {
+        "label": "Only with the globe on",
+        "value": "manual"
+      },
+      {
+        "label": "Automatic",
+        "value": "auto"
+      }
+    ]
   },
   {
     "property": "mod.dia-sidebar.searchmode",
-    "label": "How the assistant searches",
+    "label": "Search method\n*The model's own: Gemini and Claude only.*",
     "type": "dropdown",
     "defaultValue": "own",
     "placeholder": false,
     "options": [
       {
-        "label": "Writes its own queries from the conversation (recommended)",
+        "label": "Sidebar's own (best)",
         "value": "own"
       },
       {
-        "label": "Gemini / Claude's built-in search (picks its own queries)",
+        "label": "Model's own",
         "value": "builtin"
       }
     ]
   },
   {
     "property": "mod.dia-sidebar.searchengine",
-    "label": "Preferred search provider",
+    "label": "Search provider\n*The others you've set up are backups.*",
     "type": "dropdown",
     "defaultValue": "google",
     "placeholder": false,
     "options": [
       {
-        "label": "Google Search",
+        "label": "Google",
         "value": "google"
       },
       {
@@ -95,33 +107,17 @@
   },
   {
     "property": "mod.dia-sidebar.searchkey",
-    "label": "Brave Search API key (optional fallback)",
+    "label": "Brave Search API key",
     "type": "string",
     "defaultValue": "",
-    "placeholder": "Paste your Brave Search API key"
+    "placeholder": "Optional"
   },
   {
     "property": "mod.dia-sidebar.searxurl",
-    "label": "SearXNG address (optional fallback)",
+    "label": "SearXNG address",
     "type": "string",
     "defaultValue": "",
-    "placeholder": "https://your-searxng.example"
-  },
-  {
-    "type": "separator",
-    "label": "**Context**"
-  },
-  {
-    "property": "mod.dia-sidebar.attachpage",
-    "label": "Attach the current page automatically",
-    "type": "checkbox",
-    "defaultValue": true
-  },
-  {
-    "property": "mod.dia-sidebar.attachselection",
-    "label": "Attach text I select on the page",
-    "type": "checkbox",
-    "defaultValue": true
+    "placeholder": "Optional"
   },
   {
     "type": "separator",
@@ -173,7 +169,7 @@
   },
   {
     "type": "separator",
-    "label": "**Privacy**"
+    "label": "**Privacy and setup**"
   },
   {
     "property": "mod.dia-sidebar.history",
@@ -182,45 +178,14 @@
     "defaultValue": true
   },
   {
-    "type": "separator",
-    "label": "**Setup**\n*Pick models and set effort from the model menu at the top of the sidebar.*"
-  },
-  {
     "property": "mod.dia-sidebar.rerunsetup",
-    "label": "Run the setup guide again (removes models you added)",
+    "label": "Run the setup guide again\n*Removes the models you added. It asks first.*",
     "type": "checkbox",
     "defaultValue": false
   },
   {
     "type": "separator",
-    "label": "**Advanced**",
-    "disabledOn": [
-      "windows",
-      "linux"
-    ]
-  },
-  {
-    "property": "mod.dia-sidebar.advanced",
-    "label": "Show advanced options",
-    "type": "checkbox",
-    "defaultValue": false,
-    "disabledOn": [
-      "windows",
-      "linux"
-    ]
-  },
-  {
-    "type": "separator",
-    "label": "**Apple Intelligence server**\n*Only for AFM Server. Other models are added from the sidebar.*",
-    "id": "dia-adv-sep",
-    "conditions": [
-      {
-        "if": {
-          "property": "mod.dia-sidebar.advanced",
-          "value": true
-        }
-      }
-    ],
+    "label": "**Apple Intelligence**",
     "disabledOn": [
       "windows",
       "linux"
@@ -228,17 +193,9 @@
   },
   {
     "property": "mod.dia-sidebar.afmautostart",
-    "label": "Start AFM Server automatically in the background when it isn't running",
+    "label": "Start AFM Server when it's needed\n*It opens hidden, in the background.*",
     "type": "checkbox",
     "defaultValue": true,
-    "conditions": [
-      {
-        "if": {
-          "property": "mod.dia-sidebar.advanced",
-          "value": true
-        }
-      }
-    ],
     "disabledOn": [
       "windows",
       "linux"
@@ -250,14 +207,6 @@
     "type": "string",
     "defaultValue": "http://127.0.0.1:11435/v1",
     "placeholder": "http://127.0.0.1:11435/v1",
-    "conditions": [
-      {
-        "if": {
-          "property": "mod.dia-sidebar.advanced",
-          "value": true
-        }
-      }
-    ],
     "disabledOn": [
       "windows",
       "linux"
@@ -268,15 +217,7 @@
     "label": "AFM Server API key",
     "type": "string",
     "defaultValue": "",
-    "placeholder": "Leave blank unless AFM Server asks for one",
-    "conditions": [
-      {
-        "if": {
-          "property": "mod.dia-sidebar.advanced",
-          "value": true
-        }
-      }
-    ],
+    "placeholder": "Only if it asks for one",
     "disabledOn": [
       "windows",
       "linux"

@@ -1,6 +1,6 @@
-# Dia Sidebar
+# Zen AI Sidebar
 
-A Dia-style AI chat sidebar for the Zen browser, installed as a Sine mod. Press **⌘E** (Ctrl+E on Windows/Linux) on any web page and chat about it, with the page sitting right next to the chat.
+An AI chat sidebar for the Zen browser, installed as a Sine mod. Press **⌘E** (Ctrl+E on Windows/Linux) on any web page and chat about it, with the page sitting right next to the chat.
 
 It works on macOS, Windows and Linux with Gemini, Claude, OpenAI, DeepSeek, Ollama or any OpenAI-compatible model, and on a Mac also with Apple Intelligence (on-device, no API key).
 
@@ -12,7 +12,7 @@ It works on macOS, Windows and Linux with Gemini, Claude, OpenAI, DeepSeek, Olla
 
 - **Chats about the page you're on.** Summaries, questions, explanations, fact-checks. YouTube videos are summarised automatically, with clickable timestamps.
 - **Add more context.** Other tabs, tab groups, links on the page, selected text, screenshots, and dropped files (PDF, Word, Excel, PowerPoint, text, images).
-- **Web search only when you ask.** Turn on the globe button and it searches the web, reads the best pages and answers with numbered sources. With the globe off it never goes online. (If you'd rather Gemini and Claude searched by themselves when a question needs it, as Dia does, set **Web search** in the settings.)
+- **Web search only when you ask.** Turn on the globe button and it searches the web, reads the best pages and answers with numbered sources. With the globe off it never goes online. (If you'd rather Gemini and Claude searched by themselves when a question needs it, set **Web search** in the settings.)
 - **Follows links.** Say "open the second source" or paste a link that's on the page.
 - **Works in Notion.** Reads the whole Notion page through your signed-in session, and goes between pages: it opens the subpages and linked pages that have what you asked about.
 - **Shows its work.** A small activity line shows what it's doing (reading, searching, thinking), and you can expand it to see every page it opened.
@@ -46,9 +46,9 @@ Apple Intelligence runs on your Mac through **AFM Server**, a small menu bar app
 
 **Keep it working**
 
-- **You don't need to keep it open.** If AFM Server isn't running when you use Apple Intelligence, the mod starts it hidden in the background and waits for it (you can turn this off under Advanced). The first answer after that takes a few seconds longer while the model loads. To have it running from login instead, add it in System Settings → General → Login Items & Extensions.
+- **You don't need to keep it open.** If AFM Server isn't running when you use Apple Intelligence, the mod starts it hidden in the background and waits for it (you can turn this off in the settings, under Apple Intelligence). The first answer after that takes a few seconds longer while the model loads. To have it running from login instead, add it in System Settings → General → Login Items & Extensions.
 - **Quick test:** in Terminal, `curl http://127.0.0.1:11435/debug/health` should answer with `"status": "ok"`.
-- **Changed the port?** Set the same port in the mod: Settings → Advanced (tick *Show advanced options*) → **AFM Server address**, for example `http://127.0.0.1:12000/v1`.
+- **Changed the port?** Set the same port in the mod: Settings → Apple Intelligence → **AFM Server address**, for example `http://127.0.0.1:12000/v1`.
 - **AFM Server asks for an API key?** Paste it into **AFM Server API key** in the same place. If it doesn't, leave that blank.
 - **AFM Server's built-in tools stay off.** AFM Server can run shell commands and edit files on your Mac when a request has no tools of its own. The mod always sends its own (harmless) tool list, so those never run from the sidebar. For extra safety you can point `PI_WORKSPACE_ROOT` at an empty folder.
 - **Leave AFM Server's own System Prompt setting empty or at its default** (⌘, in the app). The mod sends its own instructions with every message, and a second set may compete with them. If answers feel off, check it.
@@ -79,7 +79,7 @@ Click the model name at the top left of the sidebar, then **Add or manage models
 
 ## Settings
 
-Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), web search (globe only, or also automatic for Gemini and Claude), Enter-to-send, search provider (Google, DuckDuckGo, Brave or SearXNG), what to attach, colours and text size, saving history, and, on a Mac, the AFM Server address and key under Advanced. Model and effort are in the sidebar's model menu.
+Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), web search (globe only, or also automatic for Gemini and Claude), Enter-to-send, search provider (Google, DuckDuckGo, Brave or SearXNG), what to attach, colours and text size, saving history, and, on a Mac, the AFM Server address and key under Apple Intelligence. You can also run the setup guide again from there (it removes the models you added, and asks first). Model and effort are in the sidebar's model menu.
 
 ## Privacy
 
@@ -100,7 +100,7 @@ Connected apps (Gmail, Calendar, Slack), voice dictation, HEIC images and memory
 
 ## Files
 
-`dia-sidebar.uc.js` (everything), `theme.json`, `preferences.json`, `chrome.css`. See `CHANGELOG.md` for what's in each version.
+`dia-sidebar.uc.js` (everything), `theme.json`, `preferences.json`, `chrome.css`, `settings.css` (the look of the settings page). See `CHANGELOG.md` for what's in each version.
 
 ## Credits and licence
 

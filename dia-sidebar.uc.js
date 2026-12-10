@@ -1,6 +1,6 @@
 // ==UserScript==
-// @name         Dia Sidebar
-// @description  Dia-style AI chat sidebar: docked panel, Skills, @-mentions, attachments, history, key moments on YouTube
+// @name         Zen AI Sidebar
+// @description  AI chat sidebar: docked panel, Skills, @-mentions, attachments, history, key moments on YouTube
 // @include      main
 // ==/UserScript==
 
@@ -14,7 +14,7 @@
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
   const MAX_REFS = 12;
-  const VERSION = "1.11.0";
+  const VERSION = "1.12.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -23,7 +23,7 @@
     "tables and fenced code blocks only when they help). When asked to summarize, reply in 5-8 concise bullet points " +
     "(bold only key terms) with no preamble. If the page does not contain the answer, say so instead of guessing.";
 
-  // ---------- Skills (Dia's saved prompts) ----------
+  // ---------- Skills (saved prompts) ----------
   // prompt "" = the configurable summary instruction
   const SKILLS = [
     { id: "summarize", name: "Summarize", prompt: "" },
@@ -42,7 +42,7 @@
     { id: "yt-takeaways", name: "Takeaways", prompt: "What are the main takeaways from this video? Answer in a few concise bullet points with no timestamps." },
     { id: "yt-tldr", name: "TL;DR", prompt: "Give a two-sentence TL;DR of this video. No timestamps." },
   ];
-  // appended to the system prompt whenever a search tool is available, so the model searches on its own like Dia does
+  // appended to the system prompt whenever a search tool is available, so the model searches on its own
   const SEARCH_NUDGE =
     "You have a live web search tool. Use it automatically, without asking permission, whenever the answer depends on current, recent or outside information " +
     "(news, prices, scores, weather, people, companies, products, software versions, events, anything described as latest or current) or whenever you are not sure. " +
@@ -205,7 +205,7 @@
   .dia-svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .dia-svg-fill { fill: currentColor; stroke: none; }
 
-  /* header, like Dia: new chat on the left; layout menu and close on the right. No title. */
+  /* header: new chat on the left; layout menu and close on the right. No title. */
   .dia-head { display: flex; align-items: center; justify-content: space-between; flex: none; padding: 14px 14px 6px 16px; }
   .dia-head-left { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }
   .dia-head-right { display: flex; align-items: center; gap: 4px; flex: none; }
@@ -329,7 +329,7 @@
   .dia-copybtn.dia-copied { color: var(--accent); }
   /* the pill's words crossfade when the step changes (the shimmer keeps running) */
   .dia-pill-text.dia-swap-in { animation: dia-shimmer 1.7s linear infinite, dia-swap 0.28s var(--ease) both; }
-  /* the agent's activity, shown the way Dia does it: ONE compact pill for whatever it is doing right now (Reading 1
+  /* the agent's activity: ONE compact pill for whatever it is doing right now (Reading 1
      attachment, Searching the web…, or three dots while it thinks). When a step is finished it settles into a muted line
      ("Read 1 attachment"). Click either to open the full list of steps; click again to minimise it. */
   /* There is exactly ONE loading indicator: the pulsing (shimmering) text of whatever is running. No progress bar, no ring
@@ -407,7 +407,7 @@
   .dia-act ul { margin: 0 0 10px; padding-inline-start: 18px; } .dia-act li { margin: 0 0 3px; }
   .dia-act-row { display: flex; gap: 6px; align-items: center; }
 
-  /* composer, like Dia: one big rounded card with context cards, the box, and attachment/search controls */
+  /* composer: one big rounded card with context cards, the box, and attachment/search controls */
   .dia-foot { flex: none; padding: 6px 14px 14px; }
   .dia-composer { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 10px 14px; border: 1px solid var(--line); border-radius: 26px; background: var(--fill); backdrop-filter: blur(14px); transition: border-color 0.2s; }
   .dia-composer:focus-within { border-color: color-mix(in srgb, var(--fg) 28%, transparent); }
@@ -930,7 +930,7 @@
   // "builtin": Gemini/Claude run their own search tool, which picks its own queries.
   const ownSearch = () => pref("searchmode", "own") !== "builtin";
   // "manual" (default): the internet is only used while the globe is on.
-  // "auto" (opt-in, like Dia): models with their own search tool (Gemini, Claude) may search whenever they judge the web is needed.
+  // "auto" (opt-in): models with their own search tool (Gemini, Claude) may search whenever they judge the web is needed.
   const autoSearch = () => pref("websearch", "manual") === "auto";
   // can the model in use search by itself right now?
   const searchesAlone = () => autoSearch() && isNative() && !searchBroken.has(provider());
@@ -4517,7 +4517,7 @@
     return { text: text.replace(m[0], "").trim(), actions: Array.isArray(actions) ? actions : null };
   }
 
-  // ---------- activity flow: what the agent is doing, in Dia's compact style ----------
+  // ---------- activity flow: what the agent is doing, in a compact style ----------
   // By default you only see ONE small pill for the step that is running right now ("Reading 1 attachment", "Searching the
   // web" with the favicons of the pages it opens, or three dots while it thinks). A finished step settles into a muted
   // line ("Read 1 attachment"). Click the pill or the line to maximise the whole process (every step, every page it
@@ -4834,7 +4834,7 @@
     return el;
   }
 
-  // a context card, like Dia's: picture (or icon) + title + a small subtitle (Capture, File, the site…)
+  // a context card: picture (or icon) + title + a small subtitle (Capture, File, the site…)
   function card(d, onRemove) {
     const el = h("div", { className: "dia-card" + (d.locked ? " dia-locked" : "") + (!onRemove ? " dia-card-static" : "") + (d.loading ? " dia-card-loading" : ""), title: d.tip || d.label || "" });
     const thumb = h("div", { className: "dia-card-thumb" });
@@ -4955,7 +4955,7 @@
     const hasNewContent = () => !!(input?.value.trim() || refs.some((r) => !r.pageSource && !r.locked) || skill);
     const nearBottom = () => logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
     const scrollDown = (smooth) => logEl?.scrollTo({ top: logEl.scrollHeight, behavior: smooth ? "smooth" : "auto" });
-    // Like Dia (and most chat apps now): when you send, your message moves to the top of the chat and the answer is written below it in
+    // Like most chat apps now: when you send, your message moves to the top of the chat and the answer is written below it in
     // space kept free for it, so the view doesn't jerk down a line at a time while it streams. A long answer simply carries on below
     // the fold (the arrow brings you down), and you can read from its start.
     function placeTurn(block) {
@@ -6811,7 +6811,7 @@
     }
 
     // ----- conversation lifecycle -----
-    // Dia shows nothing in an empty chat: no greeting, no suggestions. Skills live behind / and the header menu.
+    // An empty chat has no greeting. Skills live behind / and the header menu.
     // An empty chat shows a few things to ask, picked for the page: summaries on articles, key moments on videos, a hint on a game.
     const GAME_URL = /(?:nytimes\.com\/(?:games|crosswords|puzzles)\/)|\b(?:wordle|connections|spelling-?bee|strands|crossword|sudoku|letter-?boxed|quordle|nerdle|worldle|framed|minesweeper|chess)\b/i;
     function renderEmpty() {
@@ -7043,7 +7043,7 @@
       const row = (m) => h("div", { className: "dia-row-item", onclick: () => { closeSheet(); pickModel(m); } },
         h("div", { className: "dia-row-main" },
           h("div", { className: "dia-row-title", textContent: m.name + (m.id === activeModel().id ? "  ·  in use" : "") }),
-          h("div", { className: "dia-row-sub", textContent: m.builtin ? `${m.model} · address and key are under Advanced in the mod's settings` : modelSub(m) })),
+          h("div", { className: "dia-row-sub", textContent: m.builtin ? `${m.model} · address and key are under Apple Intelligence in the mod's settings` : modelSub(m) })),
         ...(m.builtin ? [] : [
           h("button", { className: "dia-icon", title: "Edit", onclick: (e) => { e.stopPropagation(); edit(m); } }, icon("edit")),
           h("button", { className: "dia-icon", title: "Delete", onclick: (e) => {
@@ -7149,7 +7149,7 @@
         show(1, ptile("apple"), hero("Apple Intelligence"),
           sub("It runs on your Mac through AFM Server, so nothing leaves your computer. Open AFM Server (the lightning bolt in your menu bar), then test the connection."),
           h("div", { className: "dia-onb-center" }, test, st),
-          h("div", { className: "dia-note dia-onb-added", textContent: "Needs a Mac with Apple Silicon, macOS 26 and Apple Intelligence turned on. If you changed its address or key, set them under Advanced in the mod's settings." }),
+          h("div", { className: "dia-note dia-onb-added", textContent: "Needs a Mac with Apple Silicon, macOS 26 and Apple Intelligence turned on. If you changed its address or key, set them under Apple Intelligence in the mod's settings." }),
           nav(ghost("Back", () => pickStep()), btn("Use Apple Intelligence", () => { setPref("activemodel", "apple"); refreshModel(); prefsStep(); }, true)));
       };
 
@@ -7443,7 +7443,21 @@
     }
   };
   const syncAll = () => { sessions.forEach((x) => x.sync()); syncButton(); updateDock(); }; // the button reflects "is there a page?" even before any sidebar exists
-  // "Run setup again" (Sine settings): forget the models you added and show the setup guide again
+  // "Run the setup guide again" in the settings. It deletes the models you added and their keys, so it asks first. Sine ticks the box
+  // itself and never looks at the pref again, so the box is cleared here: left ticked, the next click would do nothing.
+  function askResetSetup() {
+    for (const win of Services.wm.getEnumerator("navigator:browser")) for (const t of win.gBrowser?.tabs || []) {
+      try {
+        const b = t.linkedBrowser;
+        if (!b.currentURI?.spec.startsWith("about:preferences")) continue;
+        const row = b.contentDocument?.getElementById((PREF + "rerunsetup").replaceAll(".", "-"));
+        if (row) { row.removeAttribute("checked"); const box = row.querySelector("checkbox"); if (box) box.checked = false; }
+      } catch {}
+    }
+    const at = Services.wm.getMostRecentWindow("navigator:browser") || window;
+    if (Services.prompt.confirm(at, "Run the setup guide again?", "This removes the models you added, along with their API keys. Your chats and Skills stay.")) resetSetup();
+  }
+  // forget the models you added and show the setup guide again
   async function resetSetup() {
     if (stale()) return;
     try {
@@ -7467,7 +7481,7 @@
   const prefObserver = { observe(_s, _t, data) {
     try {
       if (data === PREF + "rerunsetup") { // only when the box is ticked, not when it is cleared again (that used to run the reset a second time)
-        if (bool("rerunsetup", false)) { try { Services.prefs.setBoolPref(PREF + "rerunsetup", false); } catch {} resetSetup(); }
+        if (bool("rerunsetup", false)) { try { Services.prefs.setBoolPref(PREF + "rerunsetup", false); } catch {} setTimeout(askResetSetup, 0); } // after Sine has finished with the click
         return;
       }
       syncAll(); sessions.forEach((s) => { s.refreshAttach(); s.refreshModel(); }); applyUrlbarPref();

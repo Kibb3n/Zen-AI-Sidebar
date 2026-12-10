@@ -1,0 +1,126 @@
+/* The mod's settings, shown by Sine inside about:preferences. Sine loads this sheet into every page, so everything here is
+   limited to that address and to this mod's own dialog. It is a user sheet, so !important is what lets it win over Sine's styles. */
+@-moz-document url-prefix("about:preferences") {
+  .sineItem[mod-id="dia-sidebar"] > dialog {
+    --ai-line: color-mix(in srgb, currentColor 12%, transparent);
+    --ai-card: color-mix(in srgb, currentColor 5%, transparent);
+    --ai-on: var(--color-accent-primary, AccentColor);
+    width: min(620px, 94vw) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: min(88vh, 860px) !important;
+    padding: 0 !important;
+    border: 1px solid var(--ai-line) !important;
+    border-radius: 12px !important;
+    overflow: hidden auto !important;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+  }
+
+  /* title and Close stay put while the settings scroll under them */
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogTopBar {
+    position: sticky !important;
+    top: 0;
+    z-index: 2;
+    margin: 0 !important;
+    padding: 12px 20px !important;
+    background: inherit !important;
+    border-bottom: 1px solid var(--ai-line) !important;
+  }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogTopBar > button { margin-block: 0 !important; margin-inline-end: 0 !important; }
+
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 20px 20px !important;
+  }
+
+  /* section headings: plain text above their settings, instead of a label laid over a line */
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent > vbox {
+    position: static !important;
+    padding: 20px 2px 8px !important;
+  }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent > vbox > hr { display: none !important; }
+  .sineItem[mod-id="dia-sidebar"] .separator-label {
+    position: static !important;
+    transform: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: none !important;
+    color: inherit !important;
+    font-size: 0.9em;
+    opacity: 0.7;
+  }
+
+  /* one card per section: setting on the left, its control on the right, a hairline between rows */
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent > hbox {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-height: 48px;
+    margin: 0 !important;
+    padding: 7px 14px !important;
+    gap: 16px;
+    align-items: center !important;
+    justify-content: space-between !important;
+    background: var(--ai-card);
+    border: solid var(--ai-line);
+    border-width: 0 1px 1px;
+  }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent > vbox + hbox { border-top-width: 1px; border-radius: 10px 10px 0 0; }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent > hbox:is(:last-child, :has(+ vbox)) { border-radius: 0 0 10px 10px; }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent > vbox + hbox:is(:last-child, :has(+ vbox)) { border-radius: 10px; }
+
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceLabel { flex: 1 1 0; min-width: 0; margin: 0 !important; line-height: 1.35; }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceLabel i { font-style: normal; font-size: 0.86em; opacity: 0.65; }
+
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent :is(menulist, input[type="text"]) {
+    box-sizing: border-box !important;
+    flex: none !important;
+    width: 220px !important;
+    height: 32px !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+  }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceDialogContent menulist {
+    padding: 0 12px !important;
+    border: 1px solid color-mix(in srgb, currentColor 18%, transparent) !important;
+    border-radius: 8px !important;
+  }
+
+  /* on/off settings: a switch at the right, like the other controls */
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceCheckbox { flex-direction: row-reverse !important; cursor: default; }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceCheckbox > checkbox { flex: none; margin: 0 !important; padding: 0 !important; }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceCheckbox .checkbox-check {
+    appearance: none !important;
+    box-sizing: border-box !important;
+    width: 34px !important;
+    height: 20px !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 10px !important;
+    list-style-image: none !important;
+    background: radial-gradient(circle closest-side, #fff 94%, transparent) 2px 50% / 16px 16px no-repeat, color-mix(in srgb, currentColor 30%, transparent) !important;
+    transition: background-position 0.15s ease, background-color 0.15s ease;
+  }
+  .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceCheckbox[checked] .checkbox-check {
+    background-position: 16px 50%, 0 0 !important;
+    background-color: var(--ai-on) !important;
+  }
+
+  /* "Run the setup guide again" is an action, so it reads as a button */
+  .sineItem[mod-id="dia-sidebar"] #mod-dia-sidebar-rerunsetup .checkbox-check { display: none !important; }
+  .sineItem[mod-id="dia-sidebar"] #mod-dia-sidebar-rerunsetup::after {
+    content: "Run…";
+    order: -1;
+    padding: 6px 16px;
+    border-radius: 6px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .sineItem[mod-id="dia-sidebar"] #mod-dia-sidebar-rerunsetup:hover::after { background: color-mix(in srgb, currentColor 20%, transparent); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sineItem[mod-id="dia-sidebar"] .sineItemPreferenceCheckbox .checkbox-check { transition: none; }
+  }
+}
