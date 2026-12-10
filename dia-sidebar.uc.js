@@ -13,8 +13,9 @@
   const MSG = "dia-sidebar:text";
   const SEL_MSG = "dia-sidebar:selection";
   const MAX_CHARS = 24000;
+  const PAGE_MAX = 160000; // how much of a page, a PDF or a file is kept; what goes to the model is picked from it to fit the question
   const MAX_REFS = 12;
-  const VERSION = "1.12.0";
+  const VERSION = "1.13.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -33,7 +34,7 @@
     { id: "flashcards", name: "Flashcards", prompt: "Create 6-10 study flashcards from this. Write each as a bullet: **Q:** question — **A:** short answer." },
     { id: "factcheck", name: "Fact-check", prompt: "Pick the main factual claims, say which look well supported by the text and which are unsupported, vague or need checking elsewhere. Be brief." },
     { id: "proofread", name: "Proofread", prompt: "Proofread the selected or attached text (or, if there is none, the user's message). Show the corrected version first, then a short list of what you changed." },
-    { id: "translate", name: "Translate", prompt: "Translate the selected text into English (if nothing is selected, translate the main points of this page). Keep tone and meaning." },
+    { id: "translate", name: "Translate", prompt: "Translate the selected text into English. If nothing is selected, translate the whole page. Keep the tone, the meaning and the paragraphs." },
   ];
   // shown instead of the page skills when the sidebar is open on a YouTube video
   const YT_SKILLS = [
@@ -127,6 +128,8 @@
     camera: "M2 6.4A1.4 1.4 0 0 1 3.4 5h1.5l.9-1.5h4.4l.9 1.5h1.5A1.4 1.4 0 0 1 14 6.4v5.2a1.4 1.4 0 0 1-1.4 1.4H3.4A1.4 1.4 0 0 1 2 11.6zM8 10.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z",
     globe: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c1.6 1.5 2.4 3.4 2.4 5.5S9.6 12 8 13.5C6.4 12 5.6 10.1 5.6 8S6.4 4 8 2.5z",
     drop: "M8 11V3M4.5 6.5L8 3l3.5 3.5M3 11.5v1A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-1",
+    calendar: "M3.5 4h9A1.5 1.5 0 0 1 14 5.5v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-6A1.5 1.5 0 0 1 3.5 4zM2 7h12M5.3 2.5v3M10.7 2.5v3",
+    insert: "M8 2.5v7M5 6.8L8 9.8l3-3M3 13h10",
   };
   const FILLED = new Set(["stop", "play", "pause"]);
 
@@ -253,8 +256,9 @@
   .dia-table { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
   .dia-table-scroll { overflow-x: auto; scrollbar-width: thin; }
   .dia-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
-  .dia-table th, .dia-table td { padding: 7px 12px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
-  .dia-table th { font-weight: 600; white-space: nowrap; border-bottom-color: var(--soft2); }
+  .dia-table th, .dia-table td { padding: 7px 10px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); min-width: 84px; overflow-wrap: break-word; } /* columns wrap between words and the table scrolls sideways: they used to shrink to one letter */
+  .dia-table th:first-child, .dia-table td:first-child { padding-inline-start: 14px; min-width: 72px; }
+  .dia-table th { font-weight: 600; border-bottom-color: var(--soft2); }
   .dia-table tr:last-child td { border-bottom: 0; }
 
   /* your messages */
@@ -273,6 +277,11 @@
 
   /* status, errors, streaming */
   .dia-note { font-size: 12px; color: var(--mute); margin-top: 4px; }
+  .dia-cmd { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; text-align: left; }
+  .dia-cmd-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 8px 12px; border-radius: 10px; background: var(--fill); }
+  .dia-cmd-line code { font: 12.5px ui-monospace, Menlo, monospace; color: var(--fg); user-select: all; }
+  .dia-cmd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .dia-cmd-row .dia-note { margin: 0; }
   .dia-error { color: var(--danger); word-break: break-word; margin: 0; }
   .dia-chunk-in { animation: dia-chunk 0.42s var(--ease) both; }
   .dia-think { margin: 0 0 10px; font-size: 13px; color: var(--mute); }
@@ -769,7 +778,7 @@
   };
   // AppConstants is the reliable answer; navigator.platform can be spoofed by fingerprinting protection
   const IS_MAC = (() => { try { return ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs").AppConstants.platform === "macosx"; } catch { return navigator.platform.startsWith("Mac"); } })();
-  const HAS_APPLE = IS_MAC; // Apple Intelligence (through AFM Server) is macOS-only: on Windows and Linux it is never listed, offered or mentioned
+  const HAS_APPLE = IS_MAC; // Apple Intelligence is macOS-only: on Windows and Linux it is never listed, offered or mentioned
   const THIS_DEVICE = IS_MAC ? "this Mac" : "this computer";
   // small, quick motions through the Web Animations API, skipped when the system asks for reduced motion
   const bump = (el, frames, ms = 240) => {
@@ -812,16 +821,23 @@
     return d;
   };
   // ---------- models ----------
-  // Apple Intelligence (AFM Server) is built in and uses the address/key in Sine's settings. Any number of other
+  // Apple Intelligence is built in. It is reached through Apple's own `fm` tool (part of macOS 27) or, when that can't be used,
+  // through AFM Server at the address/key in Sine's settings (see "Apple Intelligence: the local server" below). Any number of other
   // OpenAI-compatible models (Ollama, LM Studio, OpenRouter, OpenAI…) can be added from the model menu; they live in
   // the profile folder and you switch between them from the sidebar header.
   const DEFAULT_BASE = "http://127.0.0.1:11435/v1";
   const normBase = (u) => String(u || "").trim().replace(/\/+$/, "").replace(/^(https?:\/\/[^/]+)$/, "$1/v1");
-  const builtinModel = () => ({
-    id: "apple", name: "Apple Intelligence", model: "apple.local", builtin: true, small: true, vision: false,
+  const FM_BIN = "/usr/bin/fm", FM_PORT = 11436, FM_BASE = `http://127.0.0.1:${FM_PORT}/v1`;
+  // "fm" (Apple's own server) or "afm" (AFM Server). Worked out when Apple Intelligence is first used and remembered for next time.
+  const appleVia = () => (pref("appleengine", "auto") === "afm" ? "afm" : pref("applevia", "afm") === "fm" ? "fm" : "afm");
+  const afmModel = () => ({
+    id: "apple", name: "Apple Intelligence", model: "apple.local", builtin: true, small: true, vision: false, via: "afm",
     base: normBase(pref("server", "") || pref("applebase", "") || DEFAULT_BASE),
     key: pref("apikey", "").trim(),
   });
+  // macOS 27's on-device model can look at pictures, so screenshots and images go to it
+  const fmModel = () => ({ id: "apple", name: "Apple Intelligence", model: "system", builtin: true, small: true, vision: true, via: "fm", base: FM_BASE, key: "" });
+  const builtinModel = () => (appleVia() === "fm" ? fmModel() : afmModel());
   const allModels = () => [...(HAS_APPLE ? [builtinModel()] : []), ...store.models().map((m) => ({ ...m, base: normBase(m.base) }))];
   // With no model at all (a new Windows or Linux install) there is a placeholder; sending a message then opens the setup guide.
   const NO_MODEL = { id: "none", name: "Choose a model", model: "", type: "openai", base: "", key: "", noModel: true };
@@ -836,7 +852,7 @@
     return m.type === "gemini" ? "gemini" : m.type === "anthropic" ? "anthropic" : m.small ? "apple" : "openai";
   };
   const geminiLabel = (id) => ({ flash: "Newest Flash (fast)", pro: "Newest Pro (smartest)", "flash-lite": "Newest Flash-Lite (cheapest)" })[id] || id;
-  const modelSub = (m) => m.builtin ? `${m.model} · on this Mac` : m.type === "gemini" ? `${geminiLabel(m.model)} · Google` : `${m.model} · ${hostOf(m.base) || m.base}`;
+  const modelSub = (m) => m.builtin ? (m.via === "fm" ? "Built into macOS · on this Mac" : "AFM Server · on this Mac") : m.type === "gemini" ? `${geminiLabel(m.model)} · Google` : `${m.model} · ${hostOf(m.base) || m.base}`;
   const apiKey = () => (activeModel().key || "").trim();
   const baseUrl = () => activeModel().base;
   const model = () => activeModel().model;
@@ -848,7 +864,7 @@
   const llmReady = () => isNative() ? !!apiKey() : provider() === "apple" || !!apiKey() || isLocal();
   // Keep page text small for Apple's fixed 4,096-token on-device context window.
   // small on-device model: leave room inside a 4,096-token window; Gemini can take the whole page
-  const chunkSize = () => (isNative() ? MAX_CHARS * 2 : provider() === "apple" ? 4200 : 16000);
+  const chunkSize = () => (isNative() ? MAX_CHARS * 2 : provider() === "apple" ? 5600 : 16000);
   // ---------- effort ----------
   // The slider in the sidebar's model menu. Higher effort = fuller answers and more work per answer: thinking for
   // models that support it and, for the small on-device model, a multi-step read of the whole page.
@@ -1104,7 +1120,7 @@
   const MAIL_APP = /^https?:\/\/(?:mail\.google\.com|outlook\.(?:live|office|office365)\.com|outlook\.cloud\.microsoft|mail\.proton\.me|mail\.yahoo\.com|mail\.aol\.com|(?:app|www)\.fastmail\.com|app\.hey\.com|app\.tuta\.com|mail\.zoho\.(?:com|eu|in|com\.au)|(?:www\.)?icloud\.com\/(?:#)?mail)\b/i;
   // a discussion: a post and replies from different people (keep in step with THREADS in readPageDom)
   const THREAD_SITE = /^https?:\/\/(?:[\w-]+\.)*(?:reddit\.com|news\.ycombinator\.com|x\.com|twitter\.com|bsky\.app|threads\.(?:net|com)|lobste\.rs|tildes\.net|stackoverflow\.com|stackexchange\.com|superuser\.com|serverfault\.com|askubuntu\.com|mathoverflow\.net)\//i;
-  // video | puzzle | mail | pdf | recipe | product | job | event | place | notion | thread | code | "" (an ordinary page)
+  // video | puzzle | mail | pdf | gdoc | gsheet | pr | issue | album | recipe | product | job | event | place | notion | terms | thread | code | "" (an ordinary page)
   function pageKind(p) {
     if (!p || p.none) return "";
     if (p.youtube) return "video";
@@ -1112,8 +1128,13 @@
     if (MAIL_APP.test(p.url || "")) return "mail";
     if (p.pdf) return "pdf";
     const kinds = dataKinds(p.text);
-    for (const k of ["recipe", "product", "job", "event", "place"]) if (kinds.includes(k)) return k;
+    if (p.gdoc || GDOC.test(p.url || "")) return /spreadsheets/i.test(p.gdoc || p.url) ? "gsheet" : "gdoc";
+    const gh = String(p.url || "").match(GH);
+    if (gh && gh[3] === "pull") return "pr";
+    if (gh && gh[3] === "issues" && /^\d+$/.test(gh[4] || "")) return "issue";
+    for (const k of ["album", "recipe", "product", "job", "event", "place"]) if (kinds.includes(k)) return k;
     if (p.notion || isNotionPage(p.url)) return "notion";
+    if (isTerms(p)) return "terms";
     if (THREAD_SITE.test(p.url || "")) return "thread";
     if (/(?:^|\n)```\n/.test(p.text || "")) return "code";
     return "";
@@ -1121,7 +1142,7 @@
   // Writing: "reply to this", "rewrite it more politely", "translate this", "make it shorter". What it writes is new text, so it isn't
   // checked against the page (a draft's "see you at 3pm" isn't on the page, and isn't wrong), and nothing needs looking up first.
   const WRITE_TASK = /^\s*(?:(?:can|could|would|will) you\s+|please\s+|pls\s+|help me\s+|i (?:need|want) (?:you )?to\s+|now\s+|ok(?:ay)?,?\s+|and\s+)?(?:write|draft|compose|reply|respond|rewrite|re-?word|rephrase|paraphrase|shorten|condense|lengthen|polish|tidy up|translate|proofread|fix (?:the |my |any )?(?:grammar|spelling|typos?)|correct (?:the |my )?(?:grammar|spelling)|turn (?:it|this|that) into|make (?:it|this|that) (?:shorter|longer|more|less|sound|friendlier|nicer|clearer|simpler))\b|\breply to (?:this|it|him|her|them)\b|\b(?:a|an) (?:reply|response) to (?:this|the|it|him|her|them)\b/i;
-  const isWriting = (m) => !!m && (WRITE_TASK.test(m.label || "") || WRITE_TASK.test(m.content || ""));
+  const isWriting = (m) => !!m && !m.manage && (WRITE_TASK.test(m.label || "") || WRITE_TASK.test(m.content || ""));
   const isExplaining = (m) => !!m && (EXPLAIN_TASK.test(m.label || "") || EXPLAIN_TASK.test(m.content || ""));
   // Explaining and studying: "explain it simply", an analogy, flashcards, "quiz me". The fact-checker would strip the analogy and the
   // examples (they aren't in the page), so it's skipped; figures in the answer are still checked.
@@ -1135,16 +1156,24 @@
       puzzle: `${gameLine(page)} Work from the board on the page and from the facts worked out in code, which are certain. When they ask for help or a hint, give one hint that moves them forward (a letter, a position, a theme, or what a word means) without saying the answer unless they ask for it outright, and make it different from any hint you've already given.`,
       mail: "The user is in their email: the page is the message or thread they have open (the inbox list may show around it). When they ask you to reply or to write an email, write just the email in their voice, ready to paste: no subject line unless they ask for one, no placeholders like [Your Name], and leave the sign-off name to them. Keep names, dates, times and figures exactly as the email has them.",
       thread: "This page is a discussion: a post and replies from different people. Say what the post says and what the commenters think: the range of views, what most of them agree on, and where they disagree. Present opinions as the commenters' views, not as facts, and don't put a commenter's words in the original poster's mouth.",
-      product: "This is a product page, and its key facts from the site's own data come first. Quote prices, ratings and specs exactly. If asked whether it's worth it or any good, weigh what the page shows (the rating and how many reviews it's based on, the specs, what reviewers say) and say what it doesn't show.",
+      product: "This is a product page, and its key facts from the site's own data come first. Quote prices, ratings and specs exactly. If asked whether it's worth it or any good, begin with your own view in one sentence (who it's a good buy for, and who should look elsewhere), then back it up with what decides it: the rating and how many reviews it's based on, the specs, what reviewers like and don't like. Don't just list the facts.",
       recipe: "This is a recipe, and its ingredients and steps from the site's own data come first. Copy amounts, times and temperatures exactly. A list is fine for ingredients or steps. Any scaled amounts given below were worked out in code: use them exactly as they are.",
       job: "This is a job posting, and its key facts from the site's own data come first. You don't know the user's background unless they've told you, so if they ask whether they're a fit, say what the posting asks for and ask about their experience rather than guessing.",
       event: "This page is about an event, and its dates, place and tickets from the site's own data come first. Copy dates, times and prices exactly.",
       place: "This page is about a place (a restaurant, shop or venue), and its address, hours and rating from the site's own data come first. Copy them exactly.",
       code: "The page contains code, shown in ``` blocks exactly as it is on the page. Quote code, names and error messages exactly. A short code block in your answer is fine, even though you otherwise write in paragraphs.",
-      pdf: "The page is a PDF document.",
+      pdf: "The page is a PDF document. [Page 3] marks where page 3 starts: say which page something is on when it helps.",
+      gdoc: "This is the user's document in Google Docs or Slides. Quote it exactly when you point at something in it.",
+      gsheet: "This is a spreadsheet: the first row is usually the column names, and cells are separated by |. Don't add figures up yourself: use the result worked out in code if one is given below, and otherwise only quote cells.",
+      pr: "This is a pull request on GitHub: its description and discussion, then the files it changes. In the changes, lines starting with + were added and lines starting with - were removed. Say what the code does in plain words and name the files. Only call something a bug if the lines shown make it one.",
+      issue: "This is an issue on GitHub: a report and its comments. Keep the reporter's account, the maintainers' answers and other people's guesses apart.",
+      terms: "This is fine print (terms, a privacy policy or a contract). In it, \"we\" and \"us\" are the company: call them \"they\" or by name, never \"we\". The clauses below were found in the whole document and are word for word. Say in plain words what they mean for the user: what they give up, what it can cost, how to get out, and anything unusual. Take it topic by topic with a short bold name for each; a list is fine here. Say which topics it says nothing about. Don't give legal advice or say it's fine to sign.",
+      album: "This is a page about a music album, and its facts (scores, genres, tracks) come first. Give only scores that are written below, copied exactly with whose they are and what they're out of, and never turn one scale into another. Reviews are their writers' opinions: keep what a critic wrote apart from what readers or users wrote, and say which it is.",
       notion: "This is a page in the user's Notion workspace. Lines starting [Page] or [Link to page] are its subpages and linked pages: their contents are only known if they were opened and appear below. If the answer is probably on one that wasn't opened, say which page to look at.",
     };
     let s = notes[kind] ? "\n\n" + notes[kind] : "";
+    const it = kind && kind !== "puzzle" ? whatIsThis(page) : null; // by name, like the games: "It is: Creamy Lemon Pasta."
+    if (it?.name && it.kind === kind && !["mail", "thread"].includes(kind)) s += ` It is: ${shortName(it.name, 90)}${it.sub ? (kind === "album" ? " by " : ", ") + it.sub : ""}.`;
     // the finished text alone, ready to paste ("Here's a reply:" had to be deleted every time). Proofreading keeps its list of changes.
     if (isWriting(m) && !/proofread|what you changed|list of|explain/i.test((m.label || "") + " " + (m.content || ""))) s += "\n\nThis is a writing task: reply with only the finished text, ready to paste. No introduction like \"Here's a reply:\" and no notes after it.";
     return s;
@@ -1176,7 +1205,7 @@
     return s + (extra ? "\n\nThe user's standing instructions for how you respond:\n" + extra : "");
   };
   const canSeeFiles = () => !!activeModel().vision; // only models marked "Can read images" get image attachments
-  const textOnlyNote = () => `${activeModel().name} is text-only; image contents won't be analyzed.`;
+  const textOnlyNote = () => `${activeModel().name}${activeModel().via === "afm" ? " through AFM Server" : ""} is text-only; image contents won't be analyzed.`;
 
   // ---------- DOM helpers ----------
   const h = (tag, props = {}, ...kids) => {
@@ -1413,14 +1442,14 @@
         out += `--- Sheet: ${names[i] || i + 1} ---\n`;
         let rows = 0;
         for (const row of parse(files[n]).getElementsByTagName("row")) {
-          if (++rows > 300) { out += "…\n"; break; }
+          if (++rows > 3000) { out += "…\n"; break; }
           out += [...row.getElementsByTagName("c")].map((c) => {
             const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0]?.textContent ?? "";
             return t === "s" ? shared[+v] ?? "" : t === "inlineStr" ? c.textContent : v;
           }).join("\t") + "\n";
         }
         out += "\n";
-        if (out.length > 40000) break;
+        if (out.length > PAGE_MAX) break;
       }
       return out.trim();
     }
@@ -1542,7 +1571,8 @@
     const feed = articles.length > 1 && Math.max(...sizes) < total * 0.6; // several posts of similar size, not one article and its teasers
     const root = ((THREADS.test(host) || feed) ? doc.querySelector("main, [role=main]") : doc.querySelector("article, main, [role=main], #mw-content-text, #content")) || body;
     const skip = "nav, footer, aside, header, form, .navbox, .reflist, .references, .toc, #toc, .mw-editsection";
-    const parts = [];
+    const parts = [], BLOCKS = "h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd", onPitchfork = /(?:^|\.)pitchfork\.com$/.test(host);
+    let readers = 0;
     // Also read: table rows (a Wikipedia infobox, a spec sheet, standings: they weren't read at all), definition lists (spec sheets),
     // h4 headings, and code, which keeps its line breaks (it used to be squashed onto one line).
     // Notion: every block is a <div data-block-id>, with no <p> or <li>, so the page is read block by block, in order, with its kind
@@ -1573,25 +1603,44 @@
           : /notion-quote-block/.test(cls) ? ind + "> " + t : ind + t);
       }
     }
-    for (const el of (notionBody ? [] : root.querySelectorAll("h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd,.commtext,.toptext"))) {
+    for (const el of (notionBody ? [] : root.querySelectorAll("h1,h2,h3,h4,p,li,blockquote,pre,tr,dt,dd,.commtext,.toptext,[role=row],.review_body,.albumReviewText,.userReviewText"))) {
       if (el.closest(skip)) continue;
       const tag = el.localName;
+      if (tag === "li" && el.querySelector(".tracklist_num")) continue; // Rate Your Music's track list ("1360" for track 1, 360): the page's own data has it
+      if (onPitchfork && el.closest('[class*="ReviewListWrapper"]')) { // readers' reviews sit under the critic's: kept apart, each with its score, without the buttons and badges around it
+        if (tag !== "li" || !/ReviewItem-/.test(String(el.className))) continue;
+        const g = (s) => clean(el.querySelector(s) ? el.querySelector(s).textContent : ""), said = g('[class*="ClampContent"]'), gave = g('[class*="CircularRatingNumber"]');
+        if (said.length > 8 && ++readers <= 12) parts.push(`${readers === 1 ? "READERS' REVIEWS (by members of the public, not by Pitchfork's critic)\n" : ""}A reader${gave ? ` who gave it ${gave} out of 10` : ""}: ${said.slice(0, 600)}`);
+        continue;
+      }
+      if (onPitchfork && el.closest('[data-testid="ListenerScore"], [class*="ReviewListTitle"], [class*="ListenerScoreWrapper"]')) continue; // (the readers' score is in the page's own data)
       if (tag === "p" && el.closest(".commtext, .toptext")) continue; // read with its whole comment below
+      if (el.parentElement && el.parentElement.closest(".review_body, .albumReviewText, .userReviewText")) continue; // read with its whole review below
       if (tag === "pre") {
         const code = String(el.textContent || "").replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\s+$/g, "");
         if (code.length > 1) parts.push("```\n" + code.slice(0, 6000) + "\n```");
         continue;
       }
       let t;
-      if (tag === "tr") {
-        if (el.querySelector("p, li, pre, table, h1, h2, h3")) continue; // its cells' own paragraphs are read on their own
-        const cells = [...el.children].filter((c) => c.localName === "td" || c.localName === "th").map((c) => clean(c.textContent).replace(/\[\d+\]/g, "").trim());
+      const divRow = tag !== "tr" && el.getAttribute("role") === "row";
+      if (!divRow && tag !== "tr" && /^(?:p|li|dt|dd|h[1-4])$/.test(tag) && el.closest("[role=row]") && !el.closest("tr")) continue; // read with its row
+      if (tag === "tr" || divRow) {
+        if (!divRow && el.querySelector("p, li, pre, table, h1, h2, h3")) continue; // its cells' own paragraphs are read on their own
+        const cells = (divRow ? [...el.querySelectorAll("[role=cell],[role=gridcell],[role=columnheader],[role=rowheader]")] : [...el.children].filter((c) => c.localName === "td" || c.localName === "th")).map((c) => clean(c.textContent).replace(/\[\d+\]/g, "").trim());
         const full = cells.filter(Boolean);
         if (full.length < 2 || full.some((c) => c.length > 300)) continue; // one cell, or long cells: a layout table, not data
         t = full.join(" | ");
+      } else if (el.matches(".review_body, .albumReviewText, .userReviewText")) { // a review, with who wrote it and what they gave it
+        const row = el.closest(".review, .albumReviewRow, .userReviewBlock, .userReviewRow"), g = (s) => clean(row && row.querySelector(s) ? row.querySelector(s).textContent : "");
+        const im = row && row.querySelector(".review_rating img[alt]"), who = g(".review_user, .publication, .userReviewName"), rate = clean(im ? im.getAttribute("alt") : "") || g(".albumReviewRating, .rating");
+        t = (who || rate ? `Review${who ? " by " + who : ""}${rate ? " (" + rate + ")" : ""}: ` : "") + clean(el.textContent);
       } else if (el.matches(".commtext, .toptext")) { // Hacker News: a comment's first paragraph isn't in a <p>; say who wrote it
         const row = el.closest("tr"), who = clean(row && row.querySelector(".hnuser") ? row.querySelector(".hnuser").textContent : "");
         t = (who ? who + ": " : "") + clean([...el.childNodes].map((n) => n.textContent).join(" "));
+      } else if (/^(?:li|dt|dd|blockquote)$/.test(tag) && el.querySelector(BLOCKS)) { // a list item with paragraphs or a list inside: those are read on their own, so only its own words here (they used to come twice)
+        const own = [], w = doc.createTreeWalker(el, 4);
+        while (w.nextNode()) { const p = w.currentNode.parentElement; if (p && p.closest(BLOCKS) === el && !/^(?:script|style|noscript)$/.test(p.localName)) own.push(w.currentNode.data); }
+        t = clean(own.join("")).replace(/\[\d+\]/g, "").trim();
       } else t = clean(el.textContent).replace(/\[\d+\]/g, "").trim();
       if (t.length > 1) parts.push(t);
     }
@@ -1697,9 +1746,11 @@
       const types = (o) => [].concat(o["@type"] || []).map(String);
       const dur = (v) => { const m = String(v || "").match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/i); return m && (m[1] || m[2] || m[3]) ? [m[1] && m[1] + " d", m[2] && m[2] + " h", m[3] && m[3] + " min"].filter(Boolean).join(" ") : ""; };
       const day = (v) => String(v || "").slice(0, 16).replace("T", " ");
+      const moment = (v) => { const m = String(v || "").match(/T\d\d:\d\d(?::\d\d(?:\.\d+)?)?\s*(Z|[+-]\d\d:?\d\d)$/); return day(v) + (m ? " UTC" + (m[1] === "Z" ? "" : m[1].replace(/^(...)(\d\d)$/, "$1:$2")) : ""); };
       const rating = (r) => r && r.ratingValue ? `${S(r.ratingValue)} out of ${S(r.bestRating) || 5}` + (r.reviewCount || r.ratingCount ? ` (${S(r.reviewCount || r.ratingCount)} ${r.reviewCount ? "reviews" : "ratings"})` : "") : "";
       const place = (l) => { const a = l && (l.address || l); if (!a || typeof a !== "object") return S(l); return [S(l.name), S(a.streetAddress), S(a.addressLocality), S(a.addressRegion), S(a.addressCountry)].filter(Boolean).join(", "); };
       const add = (k, lines) => { const out = lines.filter((l) => l && (!/:\s*$/.test(l) || /^(?:Ingredients|Steps):$/.test(l))); if (out.length > 1 && !kinds.includes(k)) { kinds.push(k); data.push(...out); } };
+      const songs = (a) => `Tracks: ${a.length} songs, called ${a.slice(0, 40).map((x) => `“${x}”`).join(", ")}`; // (a song called “360” isn't 360 tracks)
       for (const o of items) {
         const t = types(o);
         if (t.some((x) => /^(?:Product|ProductGroup|IndividualProduct|Vehicle|Book|SoftwareApplication)$/.test(x))) {
@@ -1707,7 +1758,10 @@
           const of = offers[0] || {};
           const price = of.price != null ? `${S(of.price)} ${S(of.priceCurrency)}` : of.lowPrice != null ? `${S(of.lowPrice)}–${S(of.highPrice)} ${S(of.priceCurrency)}` : "";
           add("product", [`Product: ${S(o.name)}`, o.brand && `Brand: ${S(o.brand)}`, price && `Price: ${price.trim()}` + (of.availability ? ` (${String(of.availability).replace(/^.*\//, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()})` : ""),
-            o.aggregateRating && `Rating: ${rating(o.aggregateRating)}`, o.color && `Colour: ${S(o.color)}`, o.description && `Description: ${S(o.description).slice(0, 300)}`]);
+            o.aggregateRating && `Rating: ${rating(o.aggregateRating)}`, o.color && `Colour: ${S(o.color)}`, o.weight && `Weight: ${S(o.weight.value != null ? `${o.weight.value} ${o.weight.unitText || o.weight.unitCode || ""}` : o.weight)}`, o.material && `Material: ${S(o.material)}`,
+            // the spec sheet, when the site gives one: "Battery life: 30 hours"
+            ...[].concat(o.additionalProperty || []).filter((x) => x && x.name && x.value != null).slice(0, 14).map((x) => { const n = S(x.name).replace(/[^\p{L}\p{N} '-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 24), v = S(x.value).slice(0, 80); return n.length > 1 && v && !/^(?:product|brand|price|rating|colou?r|description|weight|material)$/i.test(n) ? `${n[0].toUpperCase()}${n.slice(1)}: ${v}${x.unitText ? " " + S(x.unitText) : ""}` : /^(?:weight|material)$/i.test(n) && v && !o[n.toLowerCase()] ? `${n[0].toUpperCase()}${n.slice(1).toLowerCase()}: ${v}${x.unitText ? " " + S(x.unitText) : ""}` : ""; }),
+            o.description && `Description: ${S(o.description).slice(0, 300)}`]);
         } else if (t.includes("Recipe")) {
           const steps = [].concat(o.recipeInstructions || []).flatMap((x) => x && x.itemListElement ? [].concat(x.itemListElement) : [x]).map(S).filter(Boolean);
           add("recipe", [`Recipe: ${S(o.name)}`, o.recipeYield && `Makes: ${S([].concat(o.recipeYield)[0])}`,
@@ -1720,14 +1774,52 @@
             pay && `Pay: ${pay.trim()}`, o.employmentType && `Type: ${S(o.employmentType)}`, o.datePosted && `Posted: ${day(o.datePosted)}`, o.validThrough && `Apply by: ${day(o.validThrough)}`]);
         } else if (t.some((x) => /Event$/.test(x))) {
           const of = [].concat(o.offers || [])[0] || {};
-          add("event", [`Event: ${S(o.name)}`, o.startDate && `Starts: ${day(o.startDate)}`, o.endDate && `Ends: ${day(o.endDate)}`, o.location && `Where: ${place([].concat(o.location)[0])}`,
+          add("event", [`Event: ${S(o.name)}`, o.startDate && `Starts: ${moment(o.startDate)}`, o.endDate && `Ends: ${moment(o.endDate)}`, o.location && `Where: ${place([].concat(o.location)[0])}`,
             of.price != null && `Tickets: ${S(of.price)} ${S(of.priceCurrency)}`.trim(), o.eventStatus && `Status: ${String(o.eventStatus).replace(/^.*\//, "")}`]);
         } else if (t.some((x) => /^(?:LocalBusiness|Restaurant|CafeOrCoffeeShop|BarOrPub|Bakery|FastFoodRestaurant|FoodEstablishment|Hotel|LodgingBusiness|Store|\w+Store|Museum|TouristAttraction|MovieTheater)$/.test(x))) {
           add("place", [`Place: ${S(o.name)}`, o.address && `Address: ${place(o)}`, o.telephone && `Phone: ${S(o.telephone)}`, o.openingHours && `Hours: ${S(o.openingHours)}`, o.priceRange && `Price range: ${S(o.priceRange)}`,
             o.servesCuisine && `Cuisine: ${S(o.servesCuisine)}`, o.aggregateRating && `Rating: ${rating(o.aggregateRating)}`]);
+        } else if (t.includes("MusicAlbum")) {
+          const tr = [].concat((o.track && (o.track.itemListElement || o.track)) || []).map((x) => S(x && x.item ? x.item : x)).filter(Boolean);
+          add("album", [`Album: ${S(o.name)}`, o.byArtist && `Artist: ${S(o.byArtist)}`, o.datePublished && `Released: ${day(o.datePublished).slice(0, 10)}`, o.genre && `Genres: ${S(o.genre)}`,
+            o.aggregateRating && `Rating: ${rating(o.aggregateRating)}`, tr.length && songs(tr)]);
         } else if (t.some((x) => /(?:Article|BlogPosting)$/.test(x))) {
           add("article", [o.headline && `Headline: ${S(o.headline)}`, o.author && `By: ${S(o.author)}`, o.datePublished && `Published: ${day(o.datePublished)}`, o.dateModified && `Updated: ${day(o.dateModified)}`]);
         }
+      }
+      // Album pages on Rate Your Music, Album of the Year and Pitchfork: the names come from the page's title, which all three write in a
+      // fixed way, and the scores from the words on the page ("Critic Score 95 Based on 28 reviews"), so a redesign doesn't break it.
+      const path = String((doc.location && doc.location.pathname) || ""), ttl = clean(doc.title);
+      const one = (sel) => clean(doc.querySelector(sel) ? doc.querySelector(sel).textContent : "");
+      const all = (sel, n) => [...new Set([...doc.querySelectorAll(sel)].map((e) => clean(e.textContent)).filter(Boolean))].slice(0, n);
+      const seenText = () => String(body.innerText || body.textContent || "").replace(/[ \t\u00a0]+/g, " ");
+      if (/(?:^|\.)(?:rateyourmusic|sonemic)\.com$/.test(host) && /^\/release\//.test(path)) {
+        const m = ttl.match(/^(.+) by (.+?) \(([^)]*)\)/), txt = seenText();
+        const row = (k) => { for (const tr of doc.querySelectorAll(".album_info tr, table tr")) { const c = [...tr.children]; if (c.length === 2 && clean(c[0].textContent).toLowerCase() === k) return clean(c[1].textContent); } return ""; };
+        const rt = txt.match(/RYM Rating\s*([\d.]+)\s*\/\s*5(?:\.0)?\s*from\s*([\d,.]+)/i), rank = row("ranked");
+        kinds.splice(0); data.splice(0);
+        add("album", [`Album: ${m ? m[1] : one(".album_title")}`, `Artist: ${m ? m[2] : one(".album_artist_small a.artist, .album_info a.artist")}`, row("type") && `Type: ${row("type")}`, row("released") && `Released: ${row("released")}`,
+          (rt || one(".avg_rating")) && `RYM rating: ${rt ? rt[1] : one(".avg_rating")} out of 5${rt ? ` (${rt[2]} ratings)` : ""}`, rank && `Ranked: ${rank}`,
+          (all(".release_pri_genres a.genre, .release_pri_genres .genre", 8).join(", ") || row("genres")) && `Genres: ${all(".release_pri_genres a.genre, .release_pri_genres .genre", 8).join(", ") || row("genres")}`,
+          all(".release_sec_genres a.genre, .release_sec_genres .genre", 8).length && `Secondary genres: ${all(".release_sec_genres a.genre, .release_sec_genres .genre", 8).join(", ")}`,
+          (one(".release_pri_descriptors") || row("descriptors")) && `Descriptors: ${one(".release_pri_descriptors") || row("descriptors")}`, all(".tracklist_title", 40).length && songs(all(".tracklist_title", 40))]);
+      } else if (/(?:^|\.)albumoftheyear\.org$/.test(host) && /^\/album\/\d/.test(path)) {
+        const m = ttl.match(/^(.+?) - (.+?)(?: - (?:Reviews|Album|Ratings).*| \| .*)?$/), txt = seenText();
+        const sc = (who) => { const x = txt.match(new RegExp(who + " score\\s*(\\d{1,3}|NR)\\s*(?:based on\\s*)?([\\d,]+)?\\s*(ratings?|reviews?)?", "i")); return x && x[1] !== "NR" ? `${x[1]} out of 100${x[2] ? ` (${x[2]} ${x[3] || "reviews"})` : ""}` : ""; };
+        const det = (k) => { const x = txt.match(new RegExp("^\\s*(.{2,160}?)\\s*/\\s*" + k + "\\s*$", "im")); return x ? clean(x[1]) : ""; };
+        const rev = [...doc.querySelectorAll(".albumReviewRow")].slice(0, 14).map((r) => { const g = (s) => clean(r.querySelector(s) ? r.querySelector(s).textContent : ""); const p = g(".publication"); return p ? `${p} ${g(".albumReviewRating")}`.trim() : ""; }).filter(Boolean);
+        kinds.splice(0); data.splice(0);
+        add("album", [`Album: ${one(".albumTitle") || (m ? m[2] : "")}`, `Artist: ${one(".albumHeadline .artist, .artist") || (m ? m[1] : "")}`, det("Release Date") && `Released: ${det("Release Date")}`, sc("critic") && `Critic score: ${sc("critic")}`, sc("user") && `User score: ${sc("user")}`,
+          det("Genres?") && `Genres: ${det("Genres?")}`, det("Labels?") && `Label: ${det("Labels?")}`, det("Producers?") && `Producer: ${det("Producers?")}`, rev.length && `Critics: ${rev.join("; ")}`, all(".trackTitle", 40).length && songs(all(".trackTitle", 40))]);
+      } else if (/(?:^|\.)pitchfork\.com$/.test(host) && /^\/reviews\/albums\/[\w-]+/.test(path)) {
+        const m = ttl.match(/^(.+?): (.+?)(?: Album Review)?(?: \| Pitchfork)?$/), info = {};
+        for (const li of doc.querySelectorAll('[class*="InfoSliceListItem"]')) { const k = clean(li.querySelector('[class*="InfoSliceKey"]') ? li.querySelector('[class*="InfoSliceKey"]').textContent : "").replace(/:$/, "").toLowerCase(), v = clean(li.querySelector('[class*="InfoSliceValue"]') ? li.querySelector('[class*="InfoSliceValue"]').textContent : ""); if (k && v) info[k] = v; }
+        let best = "", score = one('[class*="ScoreCircle"] [class*="Rating"], [class*="ScoreCircle"] p');
+        for (const s of doc.querySelectorAll("script:not([src])")) { const j = String(s.textContent || "").match(/"musicRating":\{"isBestNewMusic":(true|false),"isBestNewReissue":(true|false),"score":([\d.]+)/); if (j) { score = score || j[3]; best = j[1] === "true" ? ", Best New Music" : j[2] === "true" ? ", Best New Reissue" : ""; break; } }
+        kinds.splice(0); data.splice(0);
+        add("album", [`Album: ${one('h1[data-testid="ContentHeaderHed"]') || (m ? m[2] : "")}`, `Artist: ${one('[class*="SplitScreenContentHeaderArtist-"]') || (m ? m[1] : "")}`, score && `Pitchfork score: ${score} out of 10${best}`,
+          (() => { const x = one('[data-testid="ListenerScore"]'), n = (x.match(/(\d{1,2}(?:\.\d)?)\s*$/) || [])[1], of = (x.match(/([\d,]+) readers?/i) || [])[1]; return n && `Reader score: ${n} out of 10${of ? ` (${of} readers)` : ""}`; })(), info.genre && `Genres: ${info.genre}`, info.label && `Label: ${info.label}`, info["release date"] && `Released: ${info["release date"]}`, info.reviewed && `Reviewed: ${info.reviewed}`,
+          (() => { const a = doc.querySelector('meta[name="author"]'), by = clean(a ? a.getAttribute("content") : ""); return by && by.length < 80 && `Pitchfork's critic: ${by}`; })()]);
       }
       // Amazon doesn't embed product data: read its product page's own fields
       if (!kinds.includes("product") && doc.getElementById("productTitle")) {
@@ -1763,12 +1855,47 @@
     let last = "";
     const read = () => {
       let t = "";
-      try { t = (content.getSelection()?.toString() || "").replace(/\s+/g, " ").trim(); } catch {}
+      try { t = content.getSelection()?.toString() || ""; } catch {}
+      try { // text selected in a box you're typing in isn't part of the page's selection
+        const a = content.document.activeElement;
+        if (!t.trim() && a && (a.localName === "textarea" || (a.localName === "input" && /^(?:text|search|url|)$/i.test(a.getAttribute("type") || ""))) && a.selectionEnd > a.selectionStart) t = a.value.slice(a.selectionStart, a.selectionEnd);
+      } catch {}
+      t = t.replace(/\r\n?/g, "\n").replace(/[ \t\u00a0]+/g, (s) => (s.length > 1 && /^ +$/.test(s) ? s : " ")).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
       if (!t) { last = ""; return; }
       if (t === last) return;
       last = t;
-      sendAsyncMessage("dia-sidebar:selection", { text: t.slice(0, 3000) });
+      sendAsyncMessage("dia-sidebar:selection", { text: t.slice(0, 8000) });
     };
+    // The last box on the page you were typing in, for the Insert button. Only you decide when something goes in it, and nothing is sent.
+    let box = null;
+    const typing = (el) => {
+      el = el && el.nodeType === 1 ? el : el && el.parentElement;
+      if (!el) return null;
+      if (el.localName === "textarea" || (el.localName === "input" && /^(?:text|search|)$/i.test(el.getAttribute("type") || ""))) return el.readOnly || el.disabled ? null : el;
+      return el.isContentEditable ? el.closest("[contenteditable]:not([contenteditable=false])") || el : null;
+    };
+    const note = (e) => { const b = typing(e.composedTarget || e.target); if (b) box = { el: b, range: null }; };
+    addEventListener("focusin", note, true);
+    addEventListener("mousedown", note, true);
+    addEventListener("focusout", () => { try { const s = content.getSelection(); if (box && box.el.isContentEditable && s.rangeCount && box.el.contains(s.getRangeAt(0).startContainer)) box.range = s.getRangeAt(0).cloneRange(); } catch {} }, true);
+    addMessageListener("dia-sidebar:insert", (m) => {
+      let ok = false;
+      try {
+        const doc = content.document;
+        if (!box || !box.el.isConnected) { const b = typing(doc.activeElement); box = b ? { el: b, range: null } : null; }
+        if (box && box.el.isConnected) {
+          box.el.focus();
+          if (box.range) { const s = content.getSelection(); s.removeAllRanges(); s.addRange(box.range); }
+          // right after other words ("Dear Dana,") it starts on a new line, or after a space when it's one line itself
+          let prev = "";
+          if (box.el.isContentEditable) { const s = content.getSelection(); if (s.rangeCount && s.isCollapsed) { const r = s.getRangeAt(0).cloneRange(); r.setStart(box.el, 0); prev = r.toString(); } }
+          else if (box.el.selectionStart === box.el.selectionEnd) prev = box.el.value.slice(0, box.el.selectionStart);
+          const lines = /\n/.test(m.data.text), glue = !prev.trim() || /\n\s*$/.test(prev) ? "" : lines ? "\n" : /\s$/.test(prev) && !box.el.isContentEditable ? "" : " ";
+          ok = doc.execCommand("insertText", false, glue + m.data.text); // one step for the page's own undo, and the page notices the change
+        }
+      } catch {}
+      sendAsyncMessage("dia-sidebar:inserted", { ok });
+    });
     addEventListener("mouseup", () => content.setTimeout(read, 40), true);
     addEventListener("keyup", () => content.setTimeout(read, 40), true);
   }
@@ -2033,7 +2160,7 @@
       const timer = setTimeout(() => { mm.removeMessageListener(MSG, listener); reject(new Error("timeout")); }, 30000);
       const listener = (m) => { clearTimeout(timer); mm.removeMessageListener(MSG, listener); resolve(m.data); };
       mm.addMessageListener(MSG, listener);
-      mm.loadFrameScript("data:application/javascript," + encodeURIComponent(`(${extractYouTubeTranscript.toString()})()`), false);
+      mm.loadFrameScript("data:application/javascript;charset=utf-8," + encodeURIComponent(`(${extractYouTubeTranscript.toString()})()`), false);
     });
     console.log("[dia-sidebar] yt transcript:", { segments: data?.segs?.length || 0, chapters: data?.chapters?.length || 0, segmentRows: data?.hostCount, foundButton: data?.foundButton, expanded: data?.expanded, triedMenu: data?.triedMenu, viaPanel: data?.viaPanel, noPanel: data?.noPanel, panelPeek: data?.panelPeek, error: data?.error });
     if (data?.error) throw new Error(data.error);
@@ -2107,7 +2234,7 @@
       const text = await pdfText(buf);
       if (!text || text.length < 40) return null; // a scanned PDF has no text layer: nothing better than the viewer
       const name = decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || "PDF");
-      return { title: browser.contentTitle || name, url, text: text.slice(0, MAX_CHARS * 2), links: [], pdf: true };
+      return { title: browser.contentTitle || name, url, text: text.slice(0, PAGE_MAX), links: [], pdf: true };
     } catch (e) { console.warn("[dia-sidebar] couldn't read the PDF file, reading the viewer instead", e); return null; }
     finally { clearTimeout(timer); }
   }
@@ -2128,6 +2255,8 @@
         return { title: n.title, url, text: n.text, links: [...n.links, ...(dom?.links || []).filter((l) => !have.has(l.url))].slice(0, 160), notion: true };
       }
     }
+    if (GDOC.test(url)) { const g = await readGoogleDoc(url).catch(() => null); if (g?.ok) return { title: tidyTitle(browser.contentTitle) || "Google document", url, text: g.text, links: [], gdoc: g.gdoc }; }
+    if (dom?.text && /\/pull\/\d+/.test(url) && GH.test(url)) { const d = await readPullDiff(url); if (d) return { ...dom, text: dom.text.slice(0, PAGE_MAX - d.length) + d, diff: true }; }
     if (dom?.text) return dom;
     throw new Error("Zen could not read this page's text. Try selecting the relevant text and attaching it to your message.");
   }
@@ -2153,7 +2282,7 @@
         };
         mm.addMessageListener(MSG, listener);
         mm.loadFrameScript(
-          "data:application/javascript," + encodeURIComponent(`(${extractInContent.toString()})(${extractPageLinks.toString()}, ${readPageDom.toString()})`),
+          "data:application/javascript;charset=utf-8," + encodeURIComponent(`(${extractInContent.toString()})(${extractPageLinks.toString()}, ${readPageDom.toString()})`),
           false
         );
       });
@@ -2278,11 +2407,13 @@
       throw e;
     }
 
-    for (;;) {
-      while (queue.length) yield queue.shift();
-      if (done) break;
-      await new Promise((r) => (wake = r));
-    }
+    try {
+      for (;;) {
+        while (queue.length) yield queue.shift();
+        if (done) break;
+        await new Promise((r) => (wake = r));
+      }
+    } finally { if (!done) { try { ch.cancel(Components.results.NS_BINDING_ABORTED); } catch {} } } // whoever was reading has enough: the server can stop writing
     if (failure) throw failure;
     if (status >= 400) throw httpFailure(status, full, retryAfter);
   }
@@ -2358,23 +2489,75 @@
     });
   }
 
-  // ---------- AFM Server, started in the background when it isn't running (Mac only) ----------
-  // Apple's on-device model can only be reached through AFM Server, a separate Mac app (a Sine mod can't contain native code). So
-  // instead of failing with "Couldn't reach Apple Intelligence" when it's closed, the mod opens it hidden and in the background
-  // (open -g -j: not brought to the front, no window) and waits until its health check answers. Only the app called afm-server
+  // ---------- Apple Intelligence: the local server (Mac only) ----------
+  // A mod can't call Apple's on-device model directly, so it goes through a small server on this Mac. There are two:
+  //   1. `fm serve`, Apple's own, part of macOS 27. Nothing to install. Its terms have to be accepted once (sudo fm license), which only
+  //      the user can do; until then, and on macOS 26, it can't be used.
+  //   2. AFM Server, a separate menu bar app.
+  // The first is used whenever it can be. It is started here when it's needed and stops with the browser.
+  const runTool = async (command, args, ms = 6000) => { // a short command's exit code and output
+    const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+    const proc = await Subprocess.call({ command, arguments: args, stderr: "stdout" });
+    const timer = setTimeout(() => { try { proc.kill(); } catch {} }, ms);
+    let out = "";
+    try { for (let s; (s = await proc.stdout.readString()); ) out += s; } catch {}
+    const { exitCode } = await proc.wait();
+    clearTimeout(timer);
+    return { exitCode, out };
+  };
+  // "ready" (its terms are accepted), "terms" (it's here, but they aren't) or "none" (not on this Mac)
+  let fmStateAt = 0, fmStateWas = "";
+  async function fmState(fresh) {
+    if (!HAS_APPLE) return "none";
+    if (!fresh && fmStateWas && Date.now() - fmStateAt < (fmStateWas === "ready" ? 36e5 : 20000)) return fmStateWas;
+    let s = "none";
+    try {
+      if (await IOUtils.exists(FM_BIN)) {
+        const r = await runTool(FM_BIN, ["license", "--status"]);
+        s = r.exitCode === 0 && !/not agreed/i.test(r.out) ? "ready" : "terms";
+      }
+    } catch (e) { console.warn("[dia-sidebar] couldn't check for Apple's fm tool", e); }
+    fmStateAt = Date.now(); fmStateWas = s;
+    return s;
+  }
+  const setVia = (v) => { if (pref("applevia", "afm") !== v) { setPref("applevia", v); console.log("[dia-sidebar] Apple Intelligence through", v === "fm" ? "macOS's own fm server" : "AFM Server"); } };
+  // Is it really Apple's server that answers on the port? (its model list has "system" in it)
+  async function fmHealthy(ms = 1500) {
+    try {
+      const txt = await Promise.race([httpGet(FM_BASE + "/models"), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+      return /"id"\s*:\s*"system"/.test(txt);
+    } catch { return false; }
+  }
+  // Starts `fm serve`, for this Mac only (127.0.0.1). It runs under a tiny shell script that waits for its input to close, which
+  // happens when the browser quits or crashes, and then stops the server, so nothing is left running.
+  // (not descriptor 3: Firefox watches that one to know whether the process is alive, and kills the script when it's taken over)
+  const FM_KEEPER = 'exec 9<&0; "$1" serve --host 127.0.0.1 --port "$2" </dev/null >/dev/null 2>&1 9<&- & p=$!; (cat <&9 >/dev/null; kill "$p" 2>/dev/null) & exec 9<&-; wait "$p"';
+  async function launchFm() {
+    try {
+      const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+      const proc = await Subprocess.call({ command: "/bin/sh", arguments: ["-c", FM_KEEPER, "sh", FM_BIN, String(FM_PORT)], stderr: "ignore" });
+      let over = false;
+      proc.wait().then(({ exitCode }) => { over = true; afmOkAt = 0; try { proc.stdin.close(true); } catch {} console.log("[dia-sidebar] fm serve ended", exitCode); }, () => { over = true; });
+      for (let waited = 0; waited < 15000 && !over; waited += 250) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (await fmHealthy(1000)) return true;
+      }
+      if (!over) { try { proc.stdin.close(true); } catch {} }
+    } catch (e) { console.warn("[dia-sidebar] couldn't start fm serve", e); }
+    return false;
+  }
+  // AFM Server is opened hidden and in the background (open -g -j: not brought to the front, no window). Only the app called afm-server
   // (or AFM Server) installed on this Mac is opened, nothing else, and only for a server on this machine. Off with the
-  // "Start AFM Server automatically" setting.
+  // "Start it when it's needed" setting.
   const afmAutostart = () => bool("afmautostart", true);
-  const afmIsLocalHere = () => /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(builtinModel().base);
-  const afmHealthUrl = () => builtinModel().base.replace(/\/v1\/?$/, "").replace(/\/+$/, "") + "/debug/health";
+  const afmIsLocalHere = () => /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(afmModel().base);
+  const afmHealthUrl = () => afmModel().base.replace(/\/v1\/?$/, "").replace(/\/+$/, "") + "/debug/health";
   let afmOkAt = 0, afmStarting = null;
   async function afmHealthy(ms = 1500) {
     try {
-      const key = builtinModel().key;
+      const key = afmModel().key;
       const txt = await Promise.race([httpGet(afmHealthUrl(), key ? { authorization: `Bearer ${key}`, "x-api-key": key } : {}), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
-      const ok = /"status"\s*:\s*"ok"/i.test(txt) || /\bok\b/i.test(txt);
-      if (ok) afmOkAt = Date.now();
-      return ok;
+      return /"status"\s*:\s*"ok"/i.test(txt) || /\bok\b/i.test(txt);
     } catch { return false; }
   }
   async function launchAfm() {
@@ -2399,28 +2582,36 @@
     } catch (e) { console.warn("[dia-sidebar] couldn't start AFM Server", e); }
     return false;
   }
-  // Makes sure AFM Server is up before Apple Intelligence is used. Resolves to "ok" (already running), "started" (it was started
-  // and is now ready), "missing" (not installed, or it wouldn't start) or "skip" (not applicable). Calls at the same time share one
-  // start, and a recent good health check is trusted for 30 seconds so ordinary messages wait for nothing.
+  // Makes sure a server is up before Apple Intelligence is used. Resolves to "ok" (already running), "started" (it was started
+  // and is now ready), "terms" (Apple's own server only needs its terms accepted, and AFM Server isn't there either), "missing" (nothing
+  // to start, or it wouldn't start) or "skip" (not applicable). Calls at the same time share one start, and a recent good health check
+  // is trusted for 30 seconds so ordinary messages wait for nothing.
   let afmLaunching = false;
   const afmWaiters = new Set(); // "starting" callbacks of everyone waiting on the current check
   async function ensureAfm(onStarting) {
-    if (!HAS_APPLE || !afmIsLocalHere()) return "skip";
+    if (!HAS_APPLE) return "skip";
     if (Date.now() - afmOkAt < 30000) return "ok";
     if (onStarting) { if (afmLaunching) onStarting(); else afmWaiters.add(onStarting); }
     // one check-and-start at a time: everyone who asks meanwhile waits for the same answer (and nothing is launched twice)
     afmStarting ||= (async () => {
+      const starting = () => { afmLaunching = true; for (const f of afmWaiters) { try { f(); } catch {} } };
+      const fm = pref("appleengine", "auto") === "afm" ? "none" : await fmState();
+      if (fm === "ready") {
+        if (await fmHealthy()) { setVia("fm"); return "ok"; }
+        if (afmAutostart()) { starting(); if (await launchFm()) { setVia("fm"); return "started"; } }
+      }
+      setVia("afm");
+      if (!afmIsLocalHere()) return "skip";
       if (await afmHealthy()) return "ok";
       if (!afmAutostart()) return "skip";
-      afmLaunching = true;
-      for (const f of afmWaiters) { try { f(); } catch {} }
-      if (!(await launchAfm())) return "missing";
+      starting();
+      if (!(await launchAfm())) return fm === "terms" ? "terms" : "missing";
       for (let waited = 0; waited < 25000; waited += 500) { // the app starts its server and loads the model: usually a few seconds
         await new Promise((r) => setTimeout(r, 500));
         if (await afmHealthy(1000)) return "started";
       }
       return "missing";
-    })().finally(() => { afmStarting = null; afmLaunching = false; afmWaiters.clear(); });
+    })().then((r) => { if (r === "ok" || r === "started") afmOkAt = Date.now(); return r; }).finally(() => { afmStarting = null; afmLaunching = false; afmWaiters.clear(); });
     return afmStarting;
   }
 
@@ -2534,7 +2725,7 @@
     if (!browser) return;
     try { const tab = gBrowser.getTabForBrowser(browser); if (tab) gBrowser.selectedTab = tab; } catch (e) {}
     const code = `(() => { try { const v = content.document.querySelector("video.html5-main-video, video"); if (v) { v.currentTime = ${Number(seconds) || 0}; if (v.paused) v.play(); } } catch (e) {} })()`;
-    try { browser.messageManager.loadFrameScript("data:application/javascript," + encodeURIComponent(code), false); } catch (e) {}
+    try { browser.messageManager.loadFrameScript("data:application/javascript;charset=utf-8," + encodeURIComponent(code), false); } catch (e) {}
   }
 
   // The small model tends to give a topic the start time of the PREVIOUS chapter, because hosts
@@ -2744,7 +2935,10 @@
         // SAFETY: AFM Server runs its own built-in tools (bash, write/delete file, in ~/Documents) whenever a request carries
         // no client tools. The model reads untrusted web pages, so a page could talk it into running a command on this Mac.
         // Always sending client tools turns the built-in ones off; the placeholder below is never executed by the mod.
-        body.tools = req.tools?.length ? req.tools : [NO_TOOLS];
+        // Apple's own server has no tools unless it's started with them (it isn't), so there the placeholder isn't needed, and a
+        // structured reply is asked for as a JSON schema, which Apple's guided generation keeps to.
+        if (activeModel().via !== "fm") body.tools = req.tools?.length ? req.tools : [NO_TOOLS];
+        else if (req.schema) body.response_format = { type: "json_schema", json_schema: req.schema };
       }
     }
     let sawTool = false, toolIdx = -1, toolBuf = "";
@@ -2755,12 +2949,19 @@
     let held = prov === "apple" ? "" : null;
     const calls = []; // OpenAI-style tool calls (AFM's structured replies), assembled from their streamed pieces
     let cflags = prov === "anthropic" ? claudeFlags(model(), req.quick) : null;
+    // now and then the on-device model hangs without an error: after 100 seconds with nothing from it the request is dropped and retried
+    const hang = prov === "apple" ? new AbortController() : null, both = hang ? AbortSignal.any([hang.signal, ...(signal ? [signal] : [])]) : signal;
+    let hangTimer = null;
+    const alive = () => { if (hang) { clearTimeout(hangTimer); hangTimer = setTimeout(() => hang.abort(), 100000); } };
+    try {
     for (let tryNo = 0; ; tryNo++) {
     if (cflags) body = claudeBody(cflags, model(), req, system);
     let started = false;
+    alive();
     try {
-    for await (const j of sseEvents(resilientChunks(url, headers, JSON.stringify(body), signal))) {
+    for await (const j of sseEvents(resilientChunks(url, headers, JSON.stringify(body), both))) {
       started = true;
+      alive();
       if (prov === "anthropic") {
         if (j.type === "error") throw new Error(j.error?.message || "API error");
         if (j.type === "content_block_start") {
@@ -2803,13 +3004,16 @@
     if (held) { if (AFM_STANDIN.test(held)) throw afmStandIn(); yield { t: "text", d: held }; held = null; }
     break;
     } catch (e) {
+      if (hang?.signal.aborted && !signal?.aborted) throw afmStandIn();
       if (!started && !signal?.aborted) {
         if (cflags && tryNo < 4) { const next = claudeRetry(cflags, e, model()); if (next) { cflags = next; continue; } }
+        else if (prov === "apple" && TOO_LONG.test(String(e.message || ""))) throw afmStandIn(); // over the on-device window: handled like AFM Server's stand-in (a shorter try)
         else if (!cflags && body.reasoning_effort && e.status === 400 && /reasoning/i.test(String(e.message || ""))) { noReasoning.add(model()); delete body.reasoning_effort; continue; }
       }
       throw e;
     }
     }
+    } finally { clearTimeout(hangTimer); }
     for (const c of calls) if (c?.name) { let args = null; try { args = JSON.parse(c.args || "{}"); } catch {} yield { t: "tool", d: { name: c.name, args, raw: c.args } }; }
     // sources: what the model actually cited if we know, otherwise everything it looked at
     const src = dedupeSources(cited.length ? cited : results);
@@ -2817,17 +3021,19 @@
   }
 
   const AFM_STANDIN_START = "(Local fallback)", AFM_STANDIN = /^\s*\(Local fallback\)/i;
+  const TOO_LONG = /context (?:size|window|length)|contextSize|exceed\w*[^.]{0,60}(?:token|context|window)|too (?:long|large|many tokens)|maximum[^.]{0,30}tokens/i;
   const afmStandIn = () => Object.assign(new Error("Apple Intelligence couldn't answer this one: the on-device model stopped without an answer. That usually means the request was too long for it, or Apple Intelligence is still getting ready. Try again, or ask something shorter."), { afmStandIn: true });
   // Sent with every AFM request that has no real tools of its own, so AFM Server's built-in shell and file tools stay off.
   const NO_TOOLS = { type: "function", function: { name: "no_tools_here", description: "Placeholder only: this chat has no tools. Never call it. Always answer the user directly in plain text.", parameters: { type: "object", properties: {} } } };
   const PLAIN_TEXT_NUDGE = "\n\n(There are no tools in this chat. Write your reply as plain text.)";
   // one non-streaming helper (routing, notes, checks, the Skill builder). If the model calls the placeholder tool instead of
   // writing, it is asked once more for plain text.
-  async function askOnce(system, text, signal, quick) {
+  // most: how many characters it may write. Asked for 80 words of notes, the on-device model sometimes writes a list that never ends.
+  async function askOnce(system, text, signal, quick, most = quick ? 2400 : 12000) {
     for (let tryNo = 0; tryNo < 2; tryNo++) {
       let acc = "", called = false;
       for await (const ev of streamLLM({ system, pageBlock: "", messages: [{ role: "user", content: tryNo ? text + PLAIN_TEXT_NUDGE : text }], web: false, quick: !!quick }, signal)) {
-        if (ev.t === "text") acc += ev.d;
+        if (ev.t === "text") { acc += ev.d; if (acc.length > most) break; }
         else if (ev.t === "tool") called = true;
       }
       if (acc.trim() || !called) return acc;
@@ -2839,6 +3045,7 @@
   // line format the prompt also describes: { args } when the tool was called, { text } otherwise.
   async function askStructured(system, text, tool, signal) {
     if (provider() !== "apple") return { args: null, text: await askOnce(system, text, signal, true) };
+    if (activeModel().via === "fm") return askSchema(system, text, tool, signal);
     let acc = "", args = null;
     try {
       for await (const ev of streamLLM({ system, pageBlock: "", messages: [{ role: "user", content: text }], web: false, quick: true, tools: [tool] }, signal)) {
@@ -2850,6 +3057,20 @@
       return { args: null, text: await askOnce(system, text, signal, true) }; // the server refused tools: plain text instead
     }
     return { args, text: acc };
+  }
+
+  // the same through Apple's own server: the tool's fields as a JSON schema, and the reply is the JSON itself
+  async function askSchema(system, text, tool, signal) {
+    const f = tool.function, p = f.parameters;
+    const schema = { name: f.name, strict: true, schema: { title: f.name, type: "object", description: f.description, properties: p.properties, required: Object.keys(p.properties), additionalProperties: false } };
+    let acc = "";
+    try {
+      for await (const ev of streamLLM({ system, pageBlock: "", messages: [{ role: "user", content: text }], web: false, quick: true, schema }, signal)) if (ev.t === "text") acc += ev.d;
+      const m = acc.match(/\{[\s\S]*\}/);
+      const args = m ? JSON.parse(m[0]) : null;
+      if (args && typeof args === "object") return { args, text: "" };
+    } catch (e) { if (signal?.aborted || e.name === "AbortError" || e.afmStandIn) throw e; }
+    return { args: null, text: acc && !acc.includes("{") ? acc : await askOnce(system, text, signal, true) };
   }
 
   // user turn → API content: plain string, or parts when images / PDFs are attached
@@ -3120,9 +3341,13 @@
       try {
         const pg = await fetchReadable(r.url, signal, { ms: 7000 });
         if (pg.ok && pg.text) {
+          const score = (String(pg.desc || "").match(/^(?:Pitchfork|Review) score: .+$/m) || [""])[0]; // from the site's own data
+          if (score) pg.text = score + "\n" + pg.text.replace(score + "\n", "");
           r.evidence = focusText(pg.text, query || r.title, Math.max(cap, 3800));
+          if (score && !r.evidence.includes(score)) r.evidence = score + "\n" + r.evidence;
           r.text = r.evidence.length <= cap ? r.evidence : focusText(pg.text, query || r.title, cap);
           r.date = pg.date || "";
+          if (o.keep) r.whole = pg.text.slice(0, o.keep);
           chip?.done(); return true;
         }
         chip?.fail();
@@ -3131,9 +3356,10 @@
       if (r.snippet && r.snippet.length >= 40) { r.evidence = r.text = r.snippet; r.snippetOnly = true; }
       return false;
     };
-    const wave = await Promise.all(results.slice(0, 3).map((r, i) => one(r, chips?.[i])));
+    const first = o.first || 3;
+    const wave = await Promise.all(results.slice(0, first).map((r, i) => one(r, chips?.[i])));
     const missing = wave.filter((ok) => !ok).length;
-    if (missing) await Promise.all(results.slice(3, 3 + missing).map((r) => one(r))); // a page that wouldn't open is replaced by the next result
+    if (missing) await Promise.all(results.slice(first, first + missing).map((r) => one(r))); // a page that wouldn't open is replaced by the next result
   }
   // Do the pages that were read actually talk about what was asked? Measured on the query's own words, in code, not by the model.
   function evidenceCoverage(results, query) {
@@ -3185,7 +3411,7 @@
     step?.set(todo.length === 1 ? `Taking notes on ${hostOf(todo[0].url)}` : `Taking notes on ${todo.length} sources`);
     await pool(todo, MODEL_PARALLEL, async (r) => {
       try {
-        const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(ask).slice(0, 300)}\n\nExcerpt from “${r.title}” (${hostOf(r.url)}):\n${r.evidence}`, signal, true)).trim();
+        const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(ask).slice(0, 300)}\n\nExcerpt from “${r.title}” (${hostOf(r.url)}):\n${r.evidence}`, signal, true, 900)).trim();
         if (out && !/^NONE\b/i.test(out)) r.text = out.replace(/\s+/g, " ").slice(0, 600);
       } catch (e) { if (signal?.aborted) throw e; }
     });
@@ -3243,8 +3469,12 @@
   // no page words like "the article", no page task like summarise or hint) AND none of the message's real words appear anywhere
   // on the page. A follow-up to a message that already left the page out ("and Germany?") stays off the page too.
   // Returns { about: boolean, why: string }.
-  const PAGE_NOUN = /\b(?:the|this|that) (?:page|article|post|video|site|website|author|writer|story|piece|thread|comments?|tweet|game|puzzle|board|chart|graph|table|list|recipe|product|review|paper|study|report|doc(?:ument)?|email|section|paragraph|link|image|picture|photo|tab|text|transcript|episode|podcast|track|song|listing|item|deal|offer|thing)s?\b|\b(?:on|in|from) (?:here|the screen|screen)\b/i;
+  const PAGE_NOUN = /\b(?:the|this|that|these|those) (?:album|record|band|artist|tracks?|sheet|spreadsheet|columns?|rows?|cells?|pull request|pr|diff|changes?|files?|issue|bug|terms|policy|agreement|contract|clauses?|event|show|job|role|position|company|employer|restaurant|place|dish|menu|slides?|repo|repository|project|page|article|post|video|site|website|author|writer|story|piece|thread|comments?|tweet|game|puzzle|board|chart|graph|table|list|recipe|product|review|paper|study|report|doc(?:ument)?|email|section|paragraph|link|image|picture|photo|tab|text|transcript|episode|podcast|track|song|listing|item|deal|offer|thing)s?\b|\b(?:on|in|from) (?:here|the screen|screen)\b/i;
   const PAGE_TASK = /\b(?:summari[sz]e|summary|tl;?dr|translate|proofread|fact-?check|key (?:points|takeaways|moments)|main points|takeaways|hint|clue|solve|spoiler|what does (?:it|this|that) (?:mean|say))\b/i;
+  // a message about the answer just given, rather than about the page
+  const ABOUT_ANSWER = /\b(?:your (?:last |previous )?(?:answer|reply|summary|list|table|draft|point)|you (?:just )?(?:said|wrote|mentioned|listed)|(?:the|that|this) (?:answer|summary|list|draft|version)|(?:the|that|this|your) (?:first|second|third|fourth|fifth|last|next) (?:point|one|item|part|bit|step|paragraph|sentence)|(?:make|keep|put|turn|rewrite|rephrase|reword|translate|say|shorten|expand|simplify|format) (?:it|that|this|them|those)|shorter|longer|simpler|again|instead|more detail|in (?:bullets?|bullet points|a table|plain (?:english|words))|go on|carry on|continue|elaborate|tell me more|explain (?:that|this|it|more|further))\b|^(?:more|why|how so|really)\b.{0,20}$/i;
+  // "which one is lightest?", "which is better?", "the cheaper one"
+  const CHOOSING = /\bwhich (?:one|ones|two|of (?:them|these|those|the))\b|\bwhich (?:is|are|has|have|was|were) (?:the )?(?:better|best|worse|worst|more|most|less|least|\p{L}{3,}(?:er|est))\b|\bthe \p{L}+ ones?\b/iu;
   const PRONOUN = /\b(?:this|that|these|those|it|its|it's|here|they|them|their|theirs|he|she|his|her|him|hers)\b/i;
   const EVERYDAY = new Set(("make made making good best better time times year years people person thing things work works working way ways know like want write tell give help using use used does done mean means more much many some other really very just also well even still back after before first last long great little own same right look looking need new old big high different small large next early young important few public bad able " +
     "today tomorrow yesterday week month day night morning evening world life lot please thanks thank question answer idea example sure kind sort type part place point case fact number group problem " +
@@ -3258,6 +3488,8 @@
     if (kind === "puzzle") return { about: true, why: "a puzzle you're playing: every message is about its board" };
     if (kind === "video") return { about: true, why: "a video: every message is about it" };
     if (kind === "mail") return { about: true, why: "the email you have open" };
+    if (tableAsk(t) && pageTables(page.text).length) return { about: true, why: "asks about figures, and the page has a table" };
+    if (!prevSkipped && CHOOSING.test(t)) return { about: true, why: "chooses between things already being talked about" };
     if (PAGE_NOUN.test(t) || PAGE_TASK.test(t) || ABOUT_PAGE.test(t)) return { about: true, why: "points at the page" };
     if (linkIntent(t).wants) return { about: true, why: "asks about links" };
     const terms = [...new Set(ftokens(t))].filter((w) => !QGENERIC.has(w) && !EVERYDAY.has(w) && !/^\d{1,2}$/.test(w));
@@ -3388,18 +3620,28 @@
       for (const raw of found) { const t = Date.parse(raw); if (raw && !isNaN(t) && t > Date.parse("1995-01-01") && t < Date.now() + 864e5) return new Date(t).toISOString().slice(0, 10); }
       return "";
     })();
+    // a review's score sits in a badge, not in the text
+    const score = (() => {
+      for (const sc of doc.querySelectorAll("script")) {
+        const s = sc.textContent || "", pf = s.match(/"musicRating":\{"isBestNewMusic":(true|false),"isBestNewReissue":(true|false),"score":([\d.]+)/);
+        if (pf) return `Pitchfork score: ${pf[3]} out of 10${pf[1] === "true" ? ", Best New Music" : pf[2] === "true" ? ", Best New Reissue" : ""}`;
+        const r = /ld\+json/.test(sc.type || "") && s.match(/"reviewRating"\s*:\s*\{[^}]*\}/);
+        if (r) { const v = r[0].match(/"ratingValue"\s*:\s*"?([\d.]+)/), b = r[0].match(/"bestRating"\s*:\s*"?([\d.]+)/); if (v) return `Review score: ${v[1]}${b ? " out of " + b[1] : ""}`; }
+      }
+      return "";
+    })();
     doc.querySelectorAll("script,style,noscript,nav,header,footer,aside,form,svg,iframe,template,[aria-hidden=true],.sidebar,#comments,.comments,.cookie-banner").forEach((n) => n.remove());
     const root = doc.querySelector("article, main, [role=main], #mw-content-text, #content, .post-content, .entry-content") || doc.body;
     const lines = [], seen = new Set();
     for (const el of root?.querySelectorAll("h1,h2,h3,p,li,blockquote,dd,pre") || []) {
       const t = (el.textContent || "").replace(/\s+/g, " ").replace(/\[\d+\]/g, "").trim();
-      if (t.length < (/^H/.test(el.tagName) ? 2 : 25) || seen.has(t)) continue;
+      if ((t.length < (/^H/.test(el.tagName) ? 2 : 25) && !/\d(?:\.\d+)?\s*(?:\/|out of)\s*(?:5|10|100)\b/.test(t)) || seen.has(t)) continue; // (a rating, "4 out of 5", is short too)
       seen.add(t);
       lines.push(t);
     }
     let text = lines.join("\n");
     if (text.length < 300) text = (root?.textContent || "").replace(/\s+/g, " ").trim();
-    return { title, desc, text, date };
+    return { title, desc: [score, desc].filter(Boolean).join("\n"), text, date };
   }
   // Pages and searches are remembered for a while, so a follow-up that needs the same source (or the same search) doesn't fetch it
   // again. Only successful results are kept; a small cap keeps memory flat.
@@ -3559,6 +3801,63 @@
       return { ok: false, status: e.status || 0 };
     } finally { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); }
   }
+  // ----- Google Docs, Sheets and Slides -----
+  // They draw their text as a picture, so there's nothing to read on the page. The document itself is fetched the way File > Download
+  // does it, with your signed-in session: a Doc as text with its headings, a Sheet as its open tab's rows, Slides as their text.
+  async function readGoogleDoc(url, signal) {
+    const m = String(url).match(GDOC);
+    if (!m) return { ok: false, status: 0 };
+    const base = m[0], kind = m[1].toLowerCase(), gid = (String(url).match(/[#&?]gid=(\d+)/) || [])[1] || "0";
+    const tries = kind === "document" ? ["/export?format=md", "/export?format=txt"] : kind === "spreadsheets" ? [`/export?format=csv&gid=${gid}`] : ["/export/txt"];
+    const c = new AbortController(), timer = setTimeout(() => c.abort(), 15000), onAbort = () => c.abort();
+    signal?.addEventListener("abort", onAbort);
+    try {
+      for (const t of tries) {
+        const res = await fetch(base + t, { credentials: "include", redirect: "follow", signal: c.signal });
+        const type = res.headers.get("content-type") || "";
+        if (!res.ok || /text\/html/i.test(type)) continue; // no access, downloads turned off, or a sign-in page
+        let text = (await res.text()).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+        if (kind === "spreadsheets") text = csvRows(text).map((r) => r.join(" | ")).join("\n");
+        else text = text.replace(/^\[image\d+\]: <data:[^>]*>$/gm, "").replace(/!\[\]\[image\d+\]/g, "").replace(/\\([-.#*_()[\]!+>~])/g, "$1").replace(/\n{3,}/g, "\n\n");
+        if (text.trim()) return { ok: true, title: "", desc: "", text: text.trim().slice(0, PAGE_MAX), gdoc: kind };
+      }
+      return { ok: false, status: 0 };
+    } catch (e) { if (signal?.aborted) throw e; return { ok: false, status: 0 }; }
+    finally { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); }
+  }
+  function csvRows(s) {
+    const rows = [];
+    let row = [], cell = "", q = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (q) { if (ch === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch === "\n" ? " " : ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ",") { row.push(cell.trim()); cell = ""; }
+      else if (ch === "\n") { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = ""; }
+      else cell += ch;
+    }
+    row.push(cell.trim());
+    if (row.some(Boolean)) rows.push(row);
+    // empty columns at the end of a sheet say nothing
+    const w = Math.max(0, ...rows.map((r) => r.reduce((a, c, i) => (c ? i + 1 : a), 0)));
+    return rows.map((r) => Array.from({ length: w }, (_, i) => r[i] || ""));
+  }
+  // A pull request's changes aren't on its main page: they're added from its .diff, without lock files and other generated text.
+  async function readPullDiff(url) {
+    const m = String(url).match(GH);
+    if (!m || m[3] !== "pull" || !/^\d+$/.test(m[4] || "")) return "";
+    try {
+      const res = await fetch(`https://github.com/${m[1]}/${m[2]}/pull/${m[4]}.diff`, { credentials: "include", signal: AbortSignal.timeout(12000) });
+      if (!res.ok || /text\/html/i.test(res.headers.get("content-type") || "")) return "";
+      const files = (await res.text()).split(/^(?=diff --git )/m).filter((f) => f.startsWith("diff --git "));
+      const name = (f) => (f.match(/^diff --git a\/(\S+)/) || [])[1] || "file";
+      const dull = /(?:^|\/)(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|composer\.lock|Gemfile\.lock|go\.sum)$|\.(?:min\.(?:js|css)|map|snap|svg|png|lock)$|(?:^|\/)(?:dist|vendor|node_modules)\//;
+      const n = (f, c) => (f.match(new RegExp("^\\" + c + "(?!\\" + c + "\\" + c + ")", "gm")) || []).length;
+      const list = files.map((f) => `${name(f)} (+${n(f, "+")} −${n(f, "-")})${dull.test(name(f)) ? " [generated, left out below]" : ""}`);
+      const body = files.filter((f) => !dull.test(name(f))).map((f) => `File: ${name(f)}\n` + f.replace(/^(?:diff --git|index|---|\+\+\+|new file mode|deleted file mode|similarity index|rename (?:from|to)).*\n?/gm, "")).join("\n");
+      return files.length ? `\n\n## Files changed (${files.length})\n${list.slice(0, 60).join("\n")}\n\n## The changes (lines starting + were added, - removed)\n${body.slice(0, 90000)}` : "";
+    } catch { return ""; }
+  }
   async function fetchReadable(url, signal, opts = {}) {
     const key = normUrl(url) + "|" + (opts.credentials || "omit");
     const hit = pageMemo.get(key);
@@ -3568,7 +3867,9 @@
     return res;
   }
   async function fetchReadableRaw(url, signal, { ms = 8500, credentials = "omit" } = {}) {
+    if (OPEN_TAB_ONLY.test(url)) return { ok: false, status: 0, blocked: true };
     if (isNotionPage(url)) { const n = await readNotion(url, signal); if (n.ok) return n; } // otherwise its empty shell, as before
+    if (GDOC.test(url)) { const g = await readGoogleDoc(url, signal); if (g.ok) return g; }
     const c = new AbortController();
     const timer = setTimeout(() => c.abort(), ms);
     const onAbort = () => c.abort();
@@ -3722,7 +4023,14 @@
     let cur = "";
     for (const para of String(text).split(/\n+/)) {
       if (cur && cur.length + para.length + 1 > size) { out.push(cur); cur = ""; }
-      if (para.length > size) { for (let i = 0; i < para.length; i += size) out.push(para.slice(i, i + size)); continue; }
+      if (para.length > size) { // cut after a sentence, or at least between words
+        for (let rest = para; rest; ) {
+          if (rest.length <= size) { out.push(rest); break; }
+          const win = rest.slice(0, size), ends = [...win.matchAll(/[.!?。！？]["”’)]?\s/g)].at(-1), at = ends && ends.index > size * 0.4 ? ends.index + ends[0].length : win.lastIndexOf(" ") > size * 0.4 ? win.lastIndexOf(" ") + 1 : size;
+          out.push(rest.slice(0, at).trimEnd()); rest = rest.slice(at);
+        }
+        continue;
+      }
       cur += (cur ? "\n" : "") + para;
     }
     if (cur) out.push(cur);
@@ -3733,8 +4041,8 @@
     "You combine notes taken from consecutive parts of one web page into one shorter set of notes for a reader with a specific request. " +
     "Keep every fact, figure, name, date and quote that matters for the request, copied exactly, in page order; drop repeats and anything irrelevant. " +
     "Plain text, at most 150 words, no preamble.";
-  async function deepRead(question, text, signal, tick) {
-    const size = 4200, cap = effort() >= 4 ? 12 : effort() >= 3 ? 7 : 4;
+  async function deepRead(question, text, signal, tick, most) {
+    const size = 6000, cap = most || (effort() >= 4 ? 12 : effort() >= 3 ? 7 : 4); // 6,000 characters of prose is about 1,500 tokens
     let parts = splitForReading(text, size);
     if (parts.length > cap) {
       const q = [...new Set(ftokens(question))];
@@ -3749,7 +4057,7 @@
     tick?.(0, parts.length);
     const notes = await pool(parts, MODEL_PARALLEL, async (part, i) => {
       try {
-        const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(question).slice(0, 300)}\n\nExcerpt ${i + 1} of ${parts.length}:\n${part}`, signal, true)).trim();
+        const out = (await askOnce(NOTES_SYSTEM, `Request: ${String(question).slice(0, 300)}\n\nExcerpt ${i + 1} of ${parts.length}:\n${part}`, signal, true, 800)).trim();
         return out && !/^NONE\b/i.test(out) ? out.replace(/\s+/g, " ").slice(0, 520) : "";
       } catch (e) { if (e.name === "AbortError" || signal?.aborted) throw e; return ""; }
       finally { tick?.(++finished, parts.length); }
@@ -3778,7 +4086,9 @@
     "If there are no problems, reply exactly OK. Otherwise reply with one problem per line: what the draft says, and what the source actually says (or that the source never says it). Nothing else.";
   // High and Max: the draft is the answer you already see streaming; this then checks it and, only if it finds problems, returns
   // the corrected text to put in its place (null = the draft stands). Max checks twice.
-  async function checkAndFix(req, draft, signal, setStatus, rounds) {
+  // judging ("is it worth it?"): the verdict is the answer's own and isn't in the source, so only its figures, dates and quotes are checked.
+  const JUDGING = /\b(?:worth (?:it|the|buying|getting|reading|watching|going|seeing|applying|a)|should (?:i|we)|would you|recommend|good (?:deal|buy|choice|fit|idea)|any good|who (?:is|would|should) (?:it|this|they|that)|better (?:for|than|choice)|(?:your|you) (?:opinion|take|view|think)|verdict|pros and cons)\b/i;
+  async function checkAndFix(req, draft, signal, setStatus, rounds, judging) {
     const cut = (t, n) => (t.length <= n ? t : t.slice(0, n - 1) + "…");
     const c = req.messages[0].content, i = c.lastIndexOf("=== REQUEST ===");
     const src = i > 0 ? c.slice(0, i).trim() : "", ask = i >= 0 ? c.slice(i + 15).trim() : c;
@@ -3788,8 +4098,10 @@
       for (let r = 0; r < rounds; r++) {
         setStatus(r ? "Checking it again…" : "Checking the facts…");
         const fromCode = codeFound(text); // figures, dates and quotes matched against the full sources, in code
-        const said = (await askOnce(CHECK_SYSTEM, `=== SOURCE ===\n${cut(src, 5000)}\n\n=== REQUEST ===\n${cut(ask, 300)}\n\n=== DRAFT ===\n${cut(text, 1500)}`, signal, true)).trim();
-        const verdict = [fromCode, said && !/^OK\b/i.test(said) ? said : ""].filter(Boolean).join("\n");
+        const raw = judging ? "" : (await askOnce(CHECK_SYSTEM, `=== SOURCE ===\n${cut(src, 5000)}\n\n=== REQUEST ===\n${cut(ask, 300)}\n\n=== DRAFT ===\n${cut(text, 1500)}`, signal, true)).trim();
+        // (it tends to copy the draft out first: only its own lines are problems)
+        const said = /^OK\b/i.test(raw) ? "" : raw.split("\n").filter((l) => l.trim().length > 12 && !text.includes(l.trim()) && !/^(?:\W*)(?:OK|no problems?)\b/i.test(l)).join("\n");
+        const verdict = [fromCode, said].filter(Boolean).join("\n");
         if (!verdict) break;
         setStatus("Correcting the answer…");
         const fixed = (await askOnce(req.system, `${cut(src, 4800)}\n\n=== DRAFT ANSWER ===\n${cut(text, 1500)}\n\n=== PROBLEMS FOUND IN THE DRAFT ===\n${cut(verdict, 600)}\n\n=== REQUEST ===\n${cut(ask, 400)}\n\n` +
@@ -3831,9 +4143,20 @@
     const w = best[0] === 1 ? whole + 1 : whole;
     return w && best[1] ? `${w} ${best[1]}` : best[1] || String(w);
   }
-  function recipeHints(ask, text) {
+  const recipeHints = (ask, text) => recipeWork(ask, text)?.fact || "";
+  // the same as a finished answer, for when converting or scaling is all that was asked ("double it", "in grams", "for 6 people")
+  const RECIPE_WORDS = new Set("convert converted conversion double doubled twice triple tripled quadruple half halve halved scale scaled make makes made recipe batch ingredients ingredient amounts amount quantities everything serve serves serving servings feed people persons person guests adults kids portions units unit metric imperial american grams gram kilos millilitres milliliters litres liters celsius fahrenheit centigrade degrees cups cup ounces pounds use using instead change put turn change only just also now would times".split(" "));
+  function recipeDone(ask, text) {
+    if (ftokens(ask).some((w) => !RECIPE_WORDS.has(w) && !/^\d+$/.test(w) && !(w in NUM_WORDS))) return "";
+    const r = recipeWork(ask, text);
+    if (!r) return "";
+    const name = dataLine(text, "Recipe");
+    return `Here's ${name ? `**${name}**` : "the recipe"} ${r.how}:\n\n${r.items.map((x) => "- " + x).join("\n")}` +
+      (r.heat.length ? `\n\n${r.heat.map((x) => x.replace(" = ", " is ")).join(", ").replace(/^./, (c) => c.toUpperCase())}.` : "") + (r.scaled ? "\n\nA bigger or smaller batch can need a different pan and a few minutes more or less, so go by how it looks." : "");
+  }
+  function recipeWork(ask, text) {
     const m = String(text || "").match(/^=== THE PAGE'S OWN DATA \(exact facts the site provides: [^)]*\brecipe\b[^)]*\) ===\n([\s\S]*?)(?:\n\n=== |$)/);
-    if (!m) return "";
+    if (!m) return null;
     const words = (s) => String(s || "").toLowerCase().replace(new RegExp(`\\b(${Object.keys(NUM_WORDS).join("|")})\\b`, "g"), (w) => NUM_WORDS[w]);
     const q = words(ask).replace(/double[- ]?check|half (?:an? )?(?:hour|minute|day|way)|halfway/g, " ");
     const makes = parseFloat((m[1].match(/^Makes: (\d+(?:\.\d+)?)/m) || [])[1]) || 0;
@@ -3849,10 +4172,17 @@
       if (want && makes) f = want / makes;
       else { const x = q.match(/\b(\d+(?:\.\d+)?)\s?x\b|\bx\s?(\d+(?:\.\d+)?)\b|\btimes\s+(\d+(?:\.\d+)?)\b/); if (x && aboutAmounts) f = +(x[1] || x[2] || x[3]); }
     }
-    if (!f || f === 1 || f > 50) return "";
+    const to = unitTarget(ask); // "in grams", "use Celsius"
+    if (f > 50) f = 0;
+    if ((!f || f === 1) && !to) return null;
+    const scaling = !!f && f !== 1;
+    if (!scaling) f = 1;
     const items = m[1].split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
-    if (!items.length) return "";
+    if (!items.length) return null;
+    const makesNow = scaling && makes ? `, making ${fmtQty(makes * f, true)} instead of ${makes}` : "";
+    const how = f === 2 ? "doubled" : f === 3 ? "tripled" : f === 0.5 ? "halved" : `scaled by ${Math.round(f * 100) / 100}`;
     const out = items.map((l) => {
+      if (!scaling) return l;
       const p = words(l).match(QTY_RE);
       if (!p) return `${l} (no amount to scale)`;
       const a = parseQty(p[1]), b = p[2] ? parseQty(p[2]) : NaN, rest = l.slice(l.length - p[3].length);
@@ -3860,8 +4190,16 @@
       const metric = METRIC.test(rest);
       return `${fmtQty(a * f, metric)}${isFinite(b) ? "–" + fmtQty(b * f, metric) : ""} ${rest}`.trim();
     });
-    const how = f === 2 ? "doubled" : f === 3 ? "tripled" : f === 0.5 ? "halved" : `scaled by ${Math.round(f * 100) / 100}`;
-    return `The recipe ${how}${makes ? ` (makes ${fmtQty(makes * f, true)} instead of ${makes})` : ""}, worked out in code, so use these amounts exactly: ${out.join("; ")}.`;
+    if (to) {
+      const done = out.map((l) => convertText(words(l).length === l.length ? l : words(l), to, true));
+      const temps = [];
+      for (const l of m[1].split("\n")) if (/^\d+\. /.test(l)) convertText(l, to, true, temps);
+      const heat = [...new Set(temps.filter((x) => /°/.test(x)))];
+      if (done.some((l, i) => l !== out[i]) || heat.length) return { items: done, heat, scaled: scaling, how: `${scaling ? how + " and " : ""}in ${to === "metric" ? "metric" : "US"} units${makesNow}`,
+        fact: `The recipe in ${to === "metric" ? "metric" : "US"} units${scaling ? `, scaled by ${Math.round(f * 100) / 100}` : ""}, worked out in code, so use these amounts exactly (spoons are kept where a recipe would): ${done.join("; ")}.` + (heat.length ? ` Temperatures: ${heat.join("; ")}.` : "") };
+      if (!scaling) return null;
+    }
+    return { items: out, heat: [], scaled: true, how: how + makesNow, fact: `The recipe ${how}${makes ? ` (makes ${fmtQty(makes * f, true)} instead of ${makes})` : ""}, worked out in code, so use these amounts exactly: ${out.join("; ")}.` };
   }
   // ----- arithmetic and date maths, done exactly in code -----
   // Small models get sums, percentages and "how many days until" wrong with total confidence, so when the question contains one the
@@ -4197,10 +4535,14 @@
   function factsOf(sentence) {
     let t = sentence.replace(/\[\d{1,2}(?:\s*,\s*\d{1,2})*\]/g, " ").replace(/\[L\d+\]/g, " ");
     const facts = [];
-    for (const m of t.matchAll(/[“"]([^”"\n]{12,240})[”"]/g)) {
-      for (const piece of m[1].split(/…|\.\.\./)) { const n = normText(piece); if (n.split(" ").length >= 3) facts.push({ kind: "quote", key: n, shown: "“" + piece.trim().slice(0, 60).replace(/\*/g, "") + "”" }); }
+    // A straight quote mark only opens a quote when a word starts right after it and none ends right before it. Paired in the order they
+    // come, the words between two quotes were taken for a quote themselves.
+    const QUOTE = /“([^”\n]{12,240})”|(?<![\p{L}\p{N}.,!?;:%)…])"(?=\S)([^"\n]{12,240}?)"/gu;
+    for (const m of t.matchAll(QUOTE)) {
+      // (words put in [brackets] were added by whoever is quoting)
+      for (const piece of (m[1] || m[2]).split(/…|\.\.\.|\[[^\]]*\]/)) { const n = normText(piece); if (n.split(" ").length >= 3) facts.push({ kind: "quote", key: n, shown: "“" + piece.trim().slice(0, 60).replace(/\*/g, "") + "”" }); }
     }
-    t = t.replace(/[“"]([^”"\n]{12,240})[”"]/g, " "); // a quote is checked as a whole, not again figure by figure
+    t = t.replace(QUOTE, " "); // a quote is checked as a whole, not again figure by figure
     for (const re of [DATE_B, DATE_A].reverse()) {
       t = t.replace(re, (all, a, b) => { const mon = re === DATE_A ? b : a, day = re === DATE_A ? a : b; facts.push({ kind: "date", key: MON_N(mon) + "-" + +day, shown: all.trim() }); return " "; });
     }
@@ -4335,6 +4677,638 @@
     }
     // no usable query from the model: build one from the message (and the page's subject) rather than sending the raw message
     return { query: forced ? fallbackQuery(msg, page) : "", alt: "", links: [], say: forced ? say : "" };
+  }
+
+  // ----- how much of the on-device window a text takes -----
+  // Fitted against Apple's own tokenizer (within about 10% on prose, code, tables, web addresses, German, Japanese and Korean). It used
+  // to be characters divided by 3.2, which counted prose 25% too high and a table of figures 40% too low: digits are a token each.
+  function estTokens(str) {
+    let n = 0;
+    for (const m of String(str || "").matchAll(/([A-Z]{3,})|([A-Za-zÀ-ɏ]+)|( ?\d)|([぀-ヿ㐀-鿿가-힯])|\n|\S/g))
+      n += m[1] ? m[1].length / 2.6 : m[2] ? (m[2].length <= 8 ? 1 : m[2].length / 6) : m[3] ? m[3].length : m[4] ? 0.58 : 1;
+    return Math.ceil(n);
+  }
+  // the text of a page without its data and on-screen blocks
+  const bodyText = (t) => { t = String(t || ""); const i = pageHeadEnd(t); return i >= 0 ? t.slice(i + PAGE_TEXT_SEP.length) : t; };
+  const dataBlock = (t) => (String(t || "").match(/^=== THE PAGE'S OWN DATA [^\n]*\n([\s\S]*?)(?:\n\n=== |$)/) || [])[1] || "";
+  const dataLine = (t, label) => (dataBlock(t).match(new RegExp(`^${label}: (.+)$`, "m")) || [])[1] || "";
+
+  // ----- units, converted in code -----
+  // "How much is that in grams?", "use Celsius", "how far is that in km": the on-device model is told never to convert anything (it gets
+  // it wrong), so it's done here, for the amounts in the question, a recipe's ingredients and temperatures, or the figures on the page.
+  const UNIT_DEFS = [ // [pattern, kind, size in g / ml / m / km/h / m², "us" or "metric"]
+    ["°\\s?F|degrees? F(?:ahrenheit)?|F(?:ahrenheit)?(?![\\w'])", "temp", 1, "us"], ["°\\s?C|degrees? C(?:elsius)?|C(?:elsius)?(?![\\w'])", "temp", 1, "metric"],
+    ["fl\\.? ?oz\\.?|fluid ounces?", "ml", 29.5735, "us"], ["oz\\.?|ounces?", "g", 28.3495, "us"], ["lbs?\\.?|pounds?", "g", 453.592, "us"],
+    ["cups?", "ml", 236.588, "us"], ["pints?", "ml", 473.176, "us"], ["quarts?", "ml", 946.353, "us"], ["gallons?", "ml", 3785.41, "us"], ["sticks?", "g", 113.4, "us"],
+    ["sq\\.? ?ft\\.?|square (?:feet|foot)", "m2", 0.092903, "us"], ["acres?", "m2", 4046.86, "us"], ["mph|miles per hour", "kmh", 1.609344, "us"],
+    ["miles?|mi", "m", 1609.344, "us"], ["yards?|yds?", "m", 0.9144, "us"], ["feet|foot|ft\\.?", "m", 0.3048, "us"], ["inch(?:es)?|in\\.(?!\\w)|″", "m", 0.0254, "us"],
+    ["km\\/h|kph|kilomet(?:er|re)s per hour", "kmh", 1, "metric"], ["m²|sq\\.? ?m|sqm|square met(?:er|re)s?", "m2", 1, "metric"], ["hectares?|ha", "m2", 10000, "metric"],
+    ["kg|kilos?|kilograms?", "g", 1000, "metric"], ["mg|milligrams?", "g", 0.001, "metric"], ["g|gr|grams?", "g", 1, "metric"],
+    ["ml|millilit(?:er|re)s?", "ml", 1, "metric"], ["cl", "ml", 10, "metric"], ["dl", "ml", 100, "metric"], ["l|lit(?:er|re)s?", "ml", 1000, "metric"],
+    ["km|kilomet(?:er|re)s?", "m", 1000, "metric"], ["cm|centimet(?:er|re)s?", "m", 0.01, "metric"], ["mm|millimet(?:er|re)s?", "m", 0.001, "metric"], ["m|met(?:er|re)s?", "m", 1, "metric"],
+  ].map(([p, kind, k, sys]) => ({ re: new RegExp(`^(?:${p})$`, "i"), p, kind, k, sys }));
+  const AMOUNT = "\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\s+\\d+\\/\\d+|\\d+\\s?[½⅓⅔¼¾⅛⅜⅝⅞⅕]|\\d+\\/\\d+|[½⅓⅔¼¾⅛⅜⅝⅞⅕]|\\d+(?:\\.\\d+)?";
+  const MEASURE_RE = new RegExp(`(?<![\\w.,$€£/])(-?(?:${AMOUNT}))(?:\\s?(?:-|–|to)\\s?(${AMOUNT}))?(\\s?-?\\s?)(${UNIT_DEFS.map((u) => u.p).join("|")})(?![\\w²/])`, "gi");
+  const unitOf = (s) => UNIT_DEFS.find((u) => u.re.test(String(s).trim()));
+  const sig = (n, d = 3) => { if (!n) return "0"; const p = Math.max(0, d - 1 - Math.floor(Math.log10(Math.abs(n)))); return Number(n.toFixed(Math.min(p, 4))).toLocaleString("en-US", { maximumFractionDigits: 4 }); };
+  // grams in a cup, for what is weighed rather than poured
+  const CUP_G = [[/almond (?:flour|meal)/, 96], [/(?:powdered|icing|confectioners'?) sugar/, 120], [/brown sugar/, 213], [/corn ?starch|cornflour/, 120], [/flour/, 120], [/sugar/, 200], [/peanut butter/, 260], [/butter(?!milk)/, 227], [/cocoa/, 85],
+    [/\brice\b/, 185], [/\boats?\b|oatmeal/, 90], [/honey|syrup|molasses/, 340], [/parmesan|pecorino/, 100], [/cheddar|mozzarella|gruy|cheese/, 113], [/chocolate chips?/, 170], [/walnut|pecan|almond|cashew|hazelnut|\bnuts\b/, 120],
+    [/yog(?:h)?urt|sour cream|cr[eè]me fra/, 240], [/panko/, 60], [/bread ?crumbs/, 110], [/raisins/, 150]];
+  function convertMeasure(v, u, to, what, cooking) {
+    if (u.kind === "temp") { const c = to === "metric" ? ((v - 32) * 5) / 9 : (v * 9) / 5 + 32; return { n: cooking ? Math.round(c / 5) * 5 : Math.round(c * 10) / 10, unit: to === "metric" ? "°C" : "°F" }; }
+    let x = v * u.k;
+    const kind = u.kind;
+    if (to === "metric") {
+      if (cooking && kind === "ml" && u.re.test("cups")) { const d = CUP_G.find(([re]) => re.test(String(what).toLowerCase())); if (d) { const g = v * d[1]; return { n: g >= 50 ? Math.round(g / 5) * 5 : Math.round(g), unit: "g" }; } }
+      if (cooking && (kind === "ml" || kind === "g") && x < 1000) return { n: x >= 50 ? Math.round(x / 5) * 5 : Math.round(x), unit: kind };
+      if (kind === "g") return x >= 1000 ? { n: x / 1000, unit: "kg" } : { n: x, unit: "g" };
+      if (kind === "ml") return x >= 1000 ? { n: x / 1000, unit: "litres" } : { n: x, unit: "ml" };
+      if (kind === "m") return x >= 1000 ? { n: x / 1000, unit: "km" } : x >= 1 ? { n: x, unit: "m" } : { n: x * 100, unit: "cm" };
+      if (kind === "kmh") return { n: x, unit: "km/h" };
+      return x >= 10000 ? { n: x / 10000, unit: "hectares" } : { n: x, unit: "m²" };
+    }
+    if (kind === "g") return x >= 453.592 ? { n: x / 453.592, unit: "lb" } : { n: x / 28.3495, unit: "oz" };
+    if (kind === "ml") return x < 14 ? { n: x / 4.92892, unit: "tsp" } : x < 59 ? { n: x / 14.7868, unit: "tbsp" } : x >= 3785 ? { n: x / 3785.41, unit: "gallons" } : { n: x / 236.588, unit: "cups" };
+    if (kind === "m") return x >= 800 ? { n: x / 1609.344, unit: "miles" } : x >= 0.9 ? { n: x / 0.3048, unit: "ft" } : { n: x / 0.0254, unit: "inches" };
+    if (kind === "kmh") return { n: x / 1.609344, unit: "mph" };
+    return x >= 4046 ? { n: x / 4046.86, unit: "acres" } : { n: x / 0.092903, unit: "sq ft" };
+  }
+  // the text with every amount that isn't in the wanted system converted; found: "350°F = 175°C" pairs
+  function convertText(text, to, cooking, found) {
+    return String(text).replace(MEASURE_RE, (all, a, b, gap, unit, at, str) => {
+      const u = unitOf(unit);
+      if (!u || u.sys === to) return all;
+      if (/^(?:F|C|m|l|g|mi|ha)$/.test(unit) && gap === "" && !/^\d/.test(all)) return all;
+      const num = (s) => (/,\d{3}/.test(s) ? parseFloat(s.replace(/,/g, "")) : String(s).startsWith("-") ? -parseQty(s.slice(1)) : parseQty(s));
+      const v = num(a), w = b ? num(b) : NaN;
+      if (!isFinite(v)) return all;
+      const what = str.slice(at + all.length, at + all.length + 40), r = convertMeasure(v, u, to, what, cooking);
+      // a range keeps the unit of its larger end: 1–2 lb is 0.454–0.907 kg, not "454 g–907 g"
+      const r2 = isFinite(w) ? convertMeasure(w, u, to, what, cooking) : null;
+      const out = (r2 && r2.unit === r.unit ? `${sig(r.n)}–${sig(r2.n)}` : r2 ? `${sig(r.n)} ${r.unit}–${sig(r2.n)}` : sig(r.n)) + (/^°/.test((r2 || r).unit) ? "" : " ") + (r2 || r).unit;
+      if (found && !found.some((x) => x.startsWith(all.trim() + " = "))) found.push(`${all.trim()} = ${out}`);
+      return out;
+    });
+  }
+  const METRIC_WORD = /^(?:metric|si|grams?|g|kg|kilos?|kilograms?|mg|celsius|centigrade|c|°c|ml|millilit\w+|lit(?:er|re)s?|l|cm|centimet\w+|mm|millimet\w+|met(?:er|re)s?|m|km|kilomet\w+|kph|km\/h|hectares?)$/i;
+  const US_WORD = /^(?:imperial|us|american|fahrenheit|f|°f|cups?|ounces?|oz|pounds?|lbs?|miles?|mph|feet|foot|ft|inch(?:es)?|yards?|gallons?|acres?)$/i;
+  // which system the question wants, or "" when it isn't asking for a conversion
+  function unitTarget(ask) {
+    const q = String(ask || "").replace(/[’‘]/g, "'");
+    const sysOf = (w) => (METRIC_WORD.test(w) ? "metric" : US_WORD.test(w) ? "us" : "");
+    const many = q.match(/\bhow many\s+([\w/°]+)/i); // "how many grams is 2 cups"
+    if (many && sysOf(many[1]) && /\b(?:is|are|in|does|equals?)\b/i.test(q.slice(many.index + many[0].length))) return sysOf(many[1]);
+    for (const m of [...q.matchAll(/\b(?:in|into|to|as|use|using|convert(?: (?:it|this|that|them|everything|the \w+))?(?: to)?)\s+(?:degrees\s+|the\s+)?(°?[a-z][\w/]*)/gi)].reverse()) if (sysOf(m[1])) return sysOf(m[1]);
+    return /\bconvert\b|\bunits\b/i.test(q) ? (/\b(?:metric|celsius|grams)\b/i.test(q) ? "metric" : /\b(?:imperial|fahrenheit|cups)\b/i.test(q) ? "us" : "") : "";
+  }
+  function unitHints(ask, pageText) {
+    const to = unitTarget(ask);
+    if (!to) return "";
+    let found = [];
+    convertText(ask, to, false, found);
+    if (!found.length && pageText && !/\brecipe\b/.test(dataKinds(pageText).join(" "))) {
+      const body = bodyText(pageText);
+      convertText(focusText(body, ask, 3000), to, false, found);
+      if (!found.length) convertText(body.slice(0, 40000), to, false, found);
+    }
+    found = found.slice(0, 12);
+    return found.length ? `Converted exactly in code: ${found.join("; ")}` : "";
+  }
+
+  // ----- tables on the page, added up in code -----
+  // "What did I spend on food?" on a bank statement, "which is the cheapest?", "what's the average?". A small model can't add a column up,
+  // and the big ones slip too. Code finds the table, the column and the rows (the model only says which rows are "food") and does the sum.
+  const cellNum = (c) => {
+    let s = String(c || "").trim().replace(/[−–]/g, "-");
+    const neg = /^\(.*\)$/.test(s) || /^[$€£¥]?\s?-|^-|-$|\bDR$/i.test(s);
+    if (!/^[-+(]?\s?(?:[$€£¥]|[A-Z]{3})?\s?-?\d[\d.,\s]*\)?\s?(?:%|[$€£¥]|[A-Z]{2,3})?-?$/.test(s) || /^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$/.test(s)) return NaN;
+    s = s.replace(/[^\d.,]/g, "");
+    if (/,\d{1,2}$/.test(s) && !/\.\d+$/.test(s)) s = s.replace(/\./g, "").replace(",", "."); else s = s.replace(/,/g, ""); // 1.234,56 and 1,234.56
+    const n = parseFloat(s);
+    return isFinite(n) ? (neg ? -n : n) : NaN;
+  };
+  function pageTables(text) {
+    const out = [];
+    let cur = [];
+    const close = () => {
+      if (cur.length >= 3) {
+        const first = cur[0], hasHead = first.every((c) => isNaN(cellNum(c)) || /^(?:19|20)\d\d$/.test(c)) && cur.slice(1).some((r) => r.some((c) => !isNaN(cellNum(c)))); // a header may be years: 2023 | 2024 | 2025
+        const head = hasHead ? first : [], rows = (hasHead ? cur.slice(1) : cur).filter((r) => !/^(?:sub-?\s?)?totals?\b|^(?:opening|closing|running) balance\b/i.test(r[0] || ""));
+        const w = Math.max(...rows.map((r) => r.length), 0);
+        const nums = Array.from({ length: w }, (_, i) => i).filter((i) => rows.filter((r) => !isNaN(cellNum(r[i]))).length >= rows.length * 0.6);
+        // the same table carried on (a long one is often split up, with its header repeated)
+        const last = out[out.length - 1], same = last && last.nums.join() === nums.join() && (hasHead ? last.head.join("|") === head.join("|") : !last.head.length);
+        if (nums.length && rows.length >= 2) { if (same) last.rows.push(...rows); else out.push({ head, rows, nums }); }
+      }
+      cur = [];
+    };
+    for (const line of bodyText(text).split("\n")) {
+      const cells = line.includes(" | ") ? line.split(" | ").map((c) => c.trim()) : /\S\t/.test(line) ? line.split("\t").map((c) => c.trim()) : null;
+      if (cells && (!cur.length || Math.abs(cells.length - cur[0].length) <= 1)) cur.push(cells);
+      else { close(); if (cells) cur.push(cells); }
+    }
+    close();
+    return out;
+  }
+  const MONEY_HEAD = /\b(?:amount|price|total|cost|spent|spend|charges?|debit|paid|value|sum|fee|salary|revenue)\b/i, NOT_FIGURE = /^(?:#|no\.?|id|rank|year|date|day|month|zip|phone|ref\w*|order)$/i;
+  function tableAsk(ask) {
+    const q = String(ask || "").toLowerCase().replace(/[’‘]/g, "'");
+    const op = /\b(?:average|mean)\b/.test(q) ? "average" : /\b(?:highest|most expensive|priciest|largest|biggest|maximum)\b/.test(q) ? "highest" : /\b(?:lowest|cheapest|least expensive|smallest|minimum)\b/.test(q) ? "lowest"
+      : /\b(?:total|sum|add(?:ed)? (?:it |them |these |this |all )?up|altogether|in all)\b|\bhow much\b.{0,60}\b(?:spend|spent|paid|earn|earned|made|charged)\b|\bspen[dt]\b/.test(q) ? "total"
+      : /\bhow many\b/.test(q) ? "count" : "";
+    return op ? { op, spend: /\b(?:spen[dt]|pay|paid|charged|expenses?|purchases?|payments?)\b/.test(q), q } : null;
+  }
+  const TABLE_STOP = new Set("about altogether expense expenses purchase purchases payment payments what what's whats how much many did does was were are the and for with all any this that these those them there here page table list column row rows total sum add added average mean highest lowest cheapest expensive most least largest biggest smallest priciest maximum minimum spend spent pay paid cost costs owe charged altogether have has had from out your you give tell show which who when where can could please just each every month week year last one ones thing things statement account price amount value worked work money figure figures number numbers item items".split(" "));
+  // Which entries are "food"? Asked for a list of numbers, the on-device model missed Chipotle and added Netflix. Made to say what each one
+  // is first, it gets them right, a few at a time.
+  const ROWS_SYSTEM = "For every numbered line of a table, say in two or three words what it is, then whether it fits what the user asks about. One line each, in this form: number. name: what it is: yes or no.";
+  async function matchEntries(names, topic, signal) {
+    const groups = [];
+    for (let i = 0; i < names.length; i += 14) groups.push(names.slice(i, i + 14));
+    const picked = new Set();
+    await pool(groups, MODEL_PARALLEL, async (g) => {
+      const out = await askOnce(ROWS_SYSTEM, `The user asks about: ${topic}\n\n${g.map((n, i) => `${i + 1}. ${n}`).join("\n")}`, signal, true);
+      for (const l of out.split("\n")) { const m = l.match(/^\s*\**(\d+)[.):].*\b(yes|no)\b\W*$/i); if (m && /yes/i.test(m[2]) && g[m[1] - 1]) picked.add(g[m[1] - 1]); }
+    });
+    return picked.size > names.length * 0.8 && names.length > 4 ? null : picked; // yes to nearly everything: it didn't understand, so it isn't used
+  }
+  // before: the question before this one, for "and on transport?" and "what was the biggest one?"
+  // Returns { fact: for the model, say: the same as an answer, for showing as it is } or null.
+  async function tableFacts(ask, text, signal, before = "") {
+    const prev = tableAsk(before), want = tableAsk(ask) || (prev && /^\s*(?:and|what about|how about)\b/i.test(ask) && ask.length < 60 ? { ...prev, q: String(ask).toLowerCase() } : null);
+    if (!want) return null;
+    const tables = pageTables(text);
+    if (!tables.length) return null;
+    const words = [...new Set((want.q.match(/[\p{L}\p{N}']{3,}/gu) || []))].filter((w) => !TABLE_STOP.has(w));
+    // the table and column the question means: one it names, else the one that holds money, else the only figures there are
+    let best = null;
+    for (const t of tables) for (const c of t.nums) {
+      const hd = t.head[c] || "";
+      if (NOT_FIGURE.test(hd.trim())) continue;
+      const named = hd && want.q.includes(hd.toLowerCase()) ? 6 : words.some((w) => hd.toLowerCase().includes(w)) ? 4 : 0;
+      const money = (t.rows.some((r) => /[$€£¥]/.test(r[c] || "")) ? 3 : 0) + (MONEY_HEAD.test(hd) ? 2 : 0) - (/balance/i.test(hd) ? 3 : 0);
+      const s = named + money + Math.min(2, t.rows.length / 10) + (t.rows.some((r) => words.some((w) => r.join(" ").toLowerCase().includes(w))) ? 2 : 0);
+      if (!best || s > best.s) best = { s, t, c };
+    }
+    if (!best) return null;
+    const { t, c } = best, hd = (t.head[c] || "").toLowerCase();
+    const textCols = Array.from({ length: Math.max(...t.rows.map((r) => r.length)) }, (_, i) => i).filter((i) => !t.nums.includes(i));
+    const label = (r) => textCols.map((i) => r[i]).filter((x) => x && !/^\d{1,4}[-/.]\d{1,2}([-/.]\d{1,4})?$/.test(x)).join(", ").slice(0, 70) || r[0];
+    const named = words.some((w) => hd.includes(w)); // "the average gas bill", with a column called Gas: "bill" isn't something to look for in the rows
+    const topic = words.filter((w) => !hd.includes(w) && !(named && /^(?:bills?|readings?|usage|levels?|rates?|scores?|results?|column)$/.test(w)));
+    let rows = t.rows.filter((r) => !isNaN(cellNum(r[c]))), about = "", judged = false;
+    if (!topic.length && prev?.spend) want.spend = true;
+    if (topic.length) {
+      const stem = (w) => w.replace(/(?:ies|es|s)$/, "");
+      const lit = rows.filter((r) => topic.some((w) => label(r).toLowerCase().includes(stem(w))));
+      const exact = lit.length && topic.some((w) => lit.every((r) => r.some((x) => stem(String(x).toLowerCase()) === stem(w)))); // a category column says so itself
+      let picked = lit;
+      if (!exact) { // which merchants are "food": the one thing here that needs a model
+        const names = [...new Set(rows.map(label))].slice(0, 126);
+        let ok = null;
+        try { ok = await matchEntries(names, topic.join(" "), signal); } catch (e) { if (signal?.aborted) throw e; }
+        if (!ok && !lit.length) return null; // can't tell which rows are meant: left to the answer itself
+        if (ok) { picked = rows.filter((x) => lit.includes(x) || ok.has(label(x))); judged = true; }
+      }
+      if (!picked.length) return null;
+      rows = picked; about = ` about “${topic.join(" ")}”`;
+    }
+    let vals = rows.map((r) => cellNum(r[c]));
+    if (want.spend && vals.some((v) => v < 0) && vals.some((v) => v > 0)) { // money out and money in share a column: keep the side that is spending
+      const out = t.rows.filter((r) => cellNum(r[c]) < 0).length >= t.rows.length / 2 ? -1 : 1;
+      rows = rows.filter((_, i) => Math.sign(vals[i]) === out); vals = rows.map((r) => cellNum(r[c]));
+    }
+    if (!rows.length) return null;
+    const sample = String(rows[0][c]), cur = (sample.match(/[$€£¥]/) || [""])[0], pct = /%/.test(sample);
+    // as many decimals as the column has; money always has two or none (Excel keeps 88.40 as 88.4)
+    const places = Math.max(...t.rows.map((r) => { const n = cellNum(r[c]); return isNaN(n) ? 0 : (String(n).split(".")[1] || "").length; }));
+    const dec = !places ? 0 : cur || MONEY_HEAD.test(hd) ? 2 : Math.min(4, places);
+    const show = (n) => { const a = want.spend ? Math.abs(n) : n; return (a < 0 ? "-" : "") + cur + Math.abs(a).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: Math.max(dec, want.op === "average" ? 2 : dec) }) + (pct ? "%" : ""); };
+    const sum = Math.round(vals.reduce((a, b) => a + b, 0) * 1e4) / 1e4;
+    const list = rows.slice(0, 14).map((r) => `${label(r)} ${show(cellNum(r[c]))}`).join("; ") + (rows.length > 14 ? `; and ${rows.length - 14} more` : "");
+    const col = t.head[c] ? `, “${t.head[c]}” column` : "";
+    const size = (r) => (want.spend ? Math.abs(cellNum(r[c])) : cellNum(r[c])), by = [...rows].sort((a, b) => size(a) - size(b)); // the biggest expense is the most negative figure
+    if (want.op === "highest") by.reverse();
+    const res = want.op === "total" ? `the total${about} is ${show(sum)} (${rows.length} rows: ${list})`
+      : want.op === "average" ? `the average${about} is ${show(sum / rows.length)} over ${rows.length} rows`
+      : want.op === "count" ? `${rows.length} rows${about}: ${list}`
+      : `the ${want.op}${about} is ${show(cellNum(by[0][c]))}: ${label(by[0])}`;
+    const which = named ? ` ${hd}` : "";
+    const on = topic.length ? (want.spend ? ` on ${topic.join(" ")}` : ` for ${topic.join(" ")}`) : "", n = rows.length, items = rows.slice(0, 20).map((r) => `- ${label(r)}: ${show(cellNum(r[c]))}`).join("\n") + (n > 20 ? `\n- and ${n - 20} more` : "");
+    const say = (want.op === "total" ? (want.spend ? `You spent **${show(sum)}**${on}` : `The total${which}${on} is **${show(sum)}**`) + `, added up from ${n} row${n === 1 ? "" : "s"}:\n\n${items}`
+      : want.op === "average" ? `The average${which}${on} is **${show(sum / n)}**, over ${n} rows that add up to ${show(sum)}.`
+      : want.op === "count" ? `**${n}**${on}:\n\n${items}`
+      : `The ${want.op}${which}${on} is **${label(by[0])}**, at **${show(cellNum(by[0][c]))}**.` + (by.length > 2 ? ` After that come ${label(by[1])} (${show(cellNum(by[1][c]))}) and ${label(by[2])} (${show(cellNum(by[2][c]))}).` : "")) +
+      (judged ? `\n\nI went by the names to decide which rows are ${topic.join(" ")}, so give ${want.op === "total" || want.op === "count" ? "the list" : "that"} a quick look.` : "");
+    // a plain question about the figures is answered with exactly this on the on-device model; anything more goes to the model with the fact
+    const plain = want.q.length < 110 && !/\b(?:why|explain|compare|should|advice|trends?|how (?:can|do|could)|tips?|save|chart|graph|percent\w*|per (?:day|week|month))\b|%/.test(want.q);
+    return { fact: `Worked out exactly in code from the table${col}: ${res}`, say: plain ? say : "" };
+  }
+
+  // ----- a page translated in full, in parts -----
+  // The on-device model can't hold a long page and its translation at once, so the page is translated a few paragraphs at a time, in order.
+  const LANGS = "English|Spanish|French|German|Italian|Portuguese|Dutch|Danish|Swedish|Norwegian|Japanese|Korean|Chinese|Vietnamese|Turkish|Polish|Russian|Ukrainian|Arabic|Hebrew|Hindi|Greek|Czech|Romanian|Hungarian|Finnish|Indonesian|Thai";
+  const CARRY_ON = /^\s*(?:please\s+)?(?:carry on|continue|keep going|go on|(?:and |translate )?the rest|next(?: part)?)\b/i;
+  // Proofreading goes the same way, and what was changed is then worked out by comparing the two texts word by word.
+  // Returns null, or { kind, lang, text, store (what remembers how far it got), page: true for the page itself, more: true to carry on }.
+  const PROOF_TASK = /^\s*(?:(?:please|can you|could you|would you|now|and)\s+)*(?:proofread|(?:fix|correct|check) (?:the |my |any |its )?(?:grammar|spelling|typos?))\b/i;
+  function partsJob(m, page, convo, ongoing) {
+    const q = String(m?.content || ""), unfinished = (s) => !!s?.partly && s.partly.next < s.partly.of;
+    if (CARRY_ON.test(q)) {
+      const it = unfinished(ongoing?.store) ? ongoing : unfinished(page) ? { text: bodyText(page.text), store: page, page: true } : null;
+      if (it) return { ...it, kind: it.store.partly.kind, lang: it.store.partly.lang, more: true };
+      if (ongoing?.store.partly && ongoing.of === convo?.filter((x) => x.role === "user").at(-2)) return { ...ongoing, kind: ongoing.store.partly.kind, lang: ongoing.store.partly.lang, over: true };
+    }
+    const named = q.match(new RegExp(`\\b(?:in)?to\\s+(${LANGS})\\b`, "i")), said = named ? named[1][0].toUpperCase() + named[1].slice(1).toLowerCase() : "", own = pref("language", "").trim();
+    const lang = (m?.fromSkill && own && (!said || said === "English") ? own : said || own) || "English";
+    const kind = /^\s*(?:(?:please|can you|could you|would you|now|and)\s+)*translate\b/i.test(q) ? "translate" : PROOF_TASK.test(q) ? "proofread" : "";
+    if (!kind) return null;
+    const piece = textToWorkOn(m, convo);
+    if (piece) return { kind, lang, text: bodyText(piece.text), store: piece.store };
+    if (!page || page.none || page.youtube || (m?.refs || []).some((r) => !r.pageSource)) return null;
+    if (kind === "proofread") return pageKind(page) === "gdoc" || (!m.fromSkill && pageKind(page) !== "mail" && /\b(?:this|the|my) (?:page|article|post|document|doc|text|story|essay)\b/i.test(q)) ? { kind, lang: "", text: bodyText(page.text), store: page, page: true } : null;
+    if (!(m.fromSkill || /\btranslate\s+(?:this|it|that|all|everything|(?:the |this )?(?:whole|entire|full)|(?:the |this )?(?:page|article|post|text|story|document|email|thread))\b/i.test(q))) return null;
+    if (/\b(?:title|headline|heading|word|phrase|sentence|quote|caption|first|last|main points)\b/i.test(q) || bodyText(page.text).length < 2600) return null;
+    return { kind, lang, text: bodyText(page.text), store: page, page: true };
+  }
+  // What changed between a text and its corrected version: [[was, is], …], "" for nothing. Straight and curly quotes count as the same.
+  function wordChanges(a, b) {
+    const A = a.split(/\s+/).filter(Boolean), B = b.split(/\s+/).filter(Boolean), same = (s) => s.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\*\*/g, ""), x = A.map(same), y = B.map(same);
+    if (x.length * y.length > 4e6) return [];
+    const L = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0, was = [], is = [];
+    const bare = (s, t) => { const p = (s.match(/[.,;:!?]+$/) || [""])[0]; return p && t.endsWith(p) && s.length > p.length ? [s.slice(0, -p.length), t.slice(0, -p.length)] : [s, t]; };
+    const flush = () => {
+      if (was.length && was.length === is.length) was.forEach((w, k) => { if (same(w) !== same(is[k])) out.push(bare(w, is[k])); }); // word for word
+      else if (was.length || is.length) { // a word added or taken out: shown with the word before it
+        const lead = was.length && is.length ? "" : i > 0 ? A[i - was.length - 1] || "" : "";
+        out.push(bare([lead, ...was].filter(Boolean).join(" "), [lead, ...is].filter(Boolean).join(" ")));
+      }
+      was = []; is = [];
+    };
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { flush(); i++; j++; }
+      else if (j >= y.length || (i < x.length && L[i + 1][j] >= L[i][j + 1])) was.push(A[i++]);
+      else is.push(B[j++]);
+    }
+    flush();
+    return out;
+  }
+  const PROOF_SYSTEM = "You are a proofreader. Correct the spelling, grammar and punctuation of the user's text, and change nothing else: keep the wording, the tone, the line breaks and everything that is already right. Reply with only the corrected text.";
+  // ----- work on one piece of text -----
+  // "Translate this", "make it shorter", "proofread it": about what you selected, pasted or attached, or else the draft just written. The
+  // on-device model gets that text and nothing else: with the page and the chat around it, it gave back a different text or the same one.
+  const RESHAPE = /^\s*(?:(?:can|could|would|will) you\s+|please\s+|pls\s+|now\s+|ok(?:ay)?,?\s+|and\s+)*(?:(?:rewrite|re-?word|rephrase|paraphrase|shorten|condense|lengthen|polish|tidy up|translate|proofread|simplify|turn (?:it|this|that) into|(?:make|put|say) (?:it|this|that))\b|(?:fix|correct) (?:the |my |any |its )?(?:grammar|spelling|typos?)\b)/i;
+  function textToWorkOn(m, convo) {
+    if (!m || m.manage || !(RESHAPE.test(m.label || "") || RESHAPE.test(m.content || ""))) return null;
+    const own = (m.refs || []).filter((r) => !r.pageSource);
+    if (own.length) return own.length === 1 && own[0].kind !== "image" && !own[0].loading && String(own[0].text || "").trim() ? { text: own[0].text, store: own[0] } : null;
+    if (m.fromSkill || /\b(?:the|this|that|my|whole|entire) (?:page|article|post|e-?mail|message|document|doc|story|thread|web ?site|site)\b/i.test(m.content || "")) return null;
+    const i = (convo || []).indexOf(m), prev = (convo || []).slice(0, i < 0 ? undefined : i).reverse().find((x) => x.role === "assistant");
+    return prev?.writing && prev.content ? { text: sansChanges(prev.content), store: prev } : null;
+  }
+  // a proofread text without the list of changes under it
+  const sansChanges = (t) => String(t || "").replace(/\n+[#*_\s-]*(?:(?:list|summary) of )?(?:changes|corrections|what (?:i |was |has been )?changed)\b[^\n]*\n[\s\S]*$/i, "");
+  const EDIT_SYSTEM = "You work on a piece of text for the user. Do what they ask to that text, and nothing else. Keep its meaning, its names, numbers and dates, its line breaks, and who is speaking to whom. Keep its language unless they ask for another. Add no new facts. ";
+  const EDIT_PLAIN = "Reply with only the finished text, ready to paste: no introduction, no quotation marks around it and no notes.";
+  const translateSystem = (lang) => `You are a translator. Translate the user's text into ${lang}. Translate all of it, from the first line to the last, and add nothing. Keep the paragraphs, names, numbers and web addresses as they are. Reply with only the translation.`;
+
+  // ----- tidying tabs, on the small model -----
+  // It can't be trusted with the whole job (a list of 40 tabs and a JSON format to keep to), so it only does the part that needs judgement,
+  // one short line for each tab: what it's about, or whether it's one you mean. Code finds the duplicates, makes the groups out of those
+  // lines, and writes the proposal you then approve.
+  const TAB_TOPICS = "You sort browser tabs by subject. For every tab in the list write one line: its number, a colon, and its subject in one or two words, like 4: Gardening. Tabs that belong to the same trip, project, purchase, hobby or kind of work get exactly the same subject. Use broad subjects. For a sign-in page, or a tab that belongs with no other, write Other. Write one line for every tab and nothing else.";
+  const NO_TOPIC = /^(?:other|others|misc\w*|general|none|unknown|various|n\/a|new tab|browser|web ?page|page|account|login|sign in)$/i;
+
+  // ----- several pages side by side -----
+  // Products, albums, jobs, events or places open in several tabs: a table built from each site's own data, so nothing is mixed up.
+  const COMPARE_ASK = /\b(?:compare|comparison|versus|vs\.?|side by side|differences? between|which (?:one|is|of|should|has)|better|best|cheaper|cheapest|lightest|heaviest|(?:highest|lowest|top|best|worst)[- ](?:rated|price|rating|score)|most expensive|longest battery)\b/i;
+  const NAME_LABEL = { product: "Product", recipe: "Recipe", job: "Job", event: "Event", place: "Place", album: "Album" };
+  // Returns null, or { table: markdown, best: who wins on each row a machine can judge ("Lightest: Bose… (8.8 oz)"), names }.
+  const ROW_BEST = [[/^price/i, "Cheapest", -1], [/rating$|score$|^rating/i, null, 1], [/^weight/i, "Lightest", -1], [/battery/i, "Longest battery life", 1], [/^salary|^pay/i, "Best paid", 1]];
+  // "Which one is lightest?" has an exact answer on one of those rows. [the question, the row, 1 for the highest, how to put it]
+  const ROW_ASK = [[/\b(?:cheap(?:er|est)|least expensive|lowest[- ]pric(?:e|ed)|costs? (?:the )?least)\b/i, /^price/i, -1, "The cheapest"], [/\b(?:most expensive|priciest|dearest|highest[- ]pric(?:e|ed)|costs? (?:the )?most)\b/i, /^price/i, 1, "The most expensive"],
+    [/\blight(?:er|est)\b|\bweighs? (?:the )?least\b/i, /^weight/i, -1, "The lightest"], [/\bheav(?:ier|iest)\b|\bweighs? (?:the )?most\b/i, /^weight/i, 1, "The heaviest"],
+    [/\b(?:highest|best|top|better)[- ](?:rated|ratings?|scores?|scoring|reviewed|reviews)\b|\brated (?:the )?(?:highest|higher|best|better)\b/i, /rating$|score$|^rating/i, 1, "The highest rated"], [/\b(?:lowest|worst)[- ](?:rated|ratings?|scores?|reviewed|reviews)\b/i, /rating$|score$|^rating/i, -1, "The lowest rated"],
+    [/\b(?:longest|best|better|longer) battery\b|\blasts? (?:the )?long(?:er|est)\b/i, /battery/i, 1, "The one with the longest battery life"], [/\bpays? (?:the )?(?:most|more|best|better)\b|\b(?:best|highest|better)[- ]paid\b/i, /^salary|^pay/i, 1, "The best paid"]];
+  // The whole answer, or "" when the question asks for anything more than that one measure.
+  function pickOne(ask, cmp) {
+    const t = String(ask || "").trim();
+    if (!cmp || t.split(/\s+/).length > 10 || /\b(?:why|and|but|with|for|if|under|over|than|how|should|or|without|while|except|not|table|compare)\b/i.test(t)) return "";
+    const asks = ROW_ASK.filter(([re]) => re.test(t));
+    if (asks.length !== 1) return "";
+    const [, row, dir, say] = asks[0], rows = cmp.ranks.filter((r) => row.test(r.label));
+    if (rows.length !== 1) return "";
+    const list = [...rows[0].list].sort((a, b) => (b.n - a.n) * dir), top = list.filter((x) => x.n === list[0].n), rest = list.slice(top.length);
+    if (!rest.length) return `They're the same: ${list[0].v}.`;
+    const tell = (x) => `${x.name} (${x.v})`;
+    return `${say} ${top.length > 1 ? "are" : "is"} ${top.map((x) => `**${x.name}** (${x.v})`).join(" and ")}${rest.length === 1 ? `, against ${tell(rest[0])}` : `, then ${rest.slice(0, -1).map(tell).join(", ")} and ${tell(rest.at(-1))}`}.`;
+  }
+  function compareTable(pages) {
+    const read = pages.map((p) => ({ kinds: dataKinds(p.text), lines: dataBlock(p.text).split("\n").map((l) => l.match(/^([A-Z][\w' ]{1,24}): (.+)$/)).filter(Boolean).map((m) => [m[1], m[2]]), title: p.title }));
+    const kind = Object.keys(NAME_LABEL).find((k) => read.filter((r) => r.kinds.includes(k)).length >= 2);
+    if (!kind) return null;
+    const cols = read.filter((r) => r.kinds.includes(kind)).slice(0, 5);
+    const skip = new Set([NAME_LABEL[kind], "Description", "Tracks", "Ingredients", "Steps", "Headline", "By", "Published", "Updated"]);
+    const labels = [...new Set(cols.flatMap((c) => c.lines.map(([l]) => l)))].filter((l) => !skip.has(l)).filter((l) => cols.filter((c) => c.lines.some((x) => x[0] === l)).length >= Math.min(2, cols.length));
+    if (!labels.length) return null;
+    const get = (c, l) => (c.lines.find((x) => x[0] === l) || [])[1] || "";
+    const cell = (s) => String(s || "not given").replace(/\|/g, "/").slice(0, 90);
+    const names = cols.map((c) => cell(shortName(get(c, NAME_LABEL[kind]) || c.title, 40))), rows = labels.slice(0, 12), best = [], ranks = [];
+    const bare = (s) => s.replace(/ \((?:in stock|[\d,]+ (?:reviews?|ratings?))\)$/, "");
+    for (const l of rows) {
+      const rule = ROW_BEST.find(([re]) => re.test(l));
+      if (!rule) continue;
+      const v = cols.map((c) => get(c, l)), n = v.map((x) => parseFloat((x.match(/\d[\d,]*(?:\.\d+)?/) || [""])[0].replace(/,/g, ""))), unit = v.map((x) => (x.replace(/[\d.,]+/, "").match(/[A-Za-z$€£"]+/) || [""])[0].toLowerCase());
+      if (n.some((x) => isNaN(x)) || new Set(unit).size > 1) continue; // one has no figure, or they're in different units or currencies: not comparable
+      const top = rule[2] > 0 ? Math.max(...n) : Math.min(...n), who = names.filter((_, i) => n[i] === top);
+      ranks.push({ label: l, list: names.map((name, i) => ({ name, n: n[i], v: bare(v[i]) })) });
+      if (who.length < names.length) best.push(`${rule[1] || "Highest " + l.toLowerCase().replace(/^rym/, "RYM").replace(/^pitchfork/, "Pitchfork")}: ${who.join(" and ")} (${bare(v[n.indexOf(top)])})`);
+    }
+    return { names, best, kind, ranks, table: `| | ${names.join(" | ")} |\n|---|${cols.map(() => "---").join("|")}|\n` + rows.map((l) => `| **${l}** | ${cols.map((c) => cell(get(c, l))).join(" | ")} |`).join("\n") };
+  }
+  // The verdict under the table on the on-device model. In the usual prompt it only read the table out again; asked for one line each, it judges.
+  const VERDICT_SYSTEM = "You help someone choose between a few things they have open in their browser. They can already see a table of the facts. " +
+    "Write one line for each thing, in exactly this form: - **Name**: pick it if … (the kind of person or need it suits, and the fact that decides it, in under 25 words). " +
+    "Give each a different reason. Use only the facts given, copied exactly, and never say something the facts contradict. Then stop: no introduction and no closing words.";
+
+  // ----- fine print -----
+  // Terms, privacy policies and contracts run to tens of thousands of words. What matters in them is always the same handful of things, so
+  // code finds the clauses about each one, in the whole document, and the model only has to say what they mean.
+  const TERMS_TITLE = /\b(?:terms (?:of (?:use|service|sale)|and conditions|& conditions)|privacy (?:policy|notice|statement)|(?:user|customer|service|licen[cs]e|subscription|rental|membership) agreement|eula|cookie policy|conditions of (?:use|sale)|terms)\b/i;
+  const FINE_ASK = /\b(?:agree(?:ing)?|catch(?:es)?|fine print|sign(?:ing)? up|should i (?:worry|accept|sign)|red flags?|gotchas?|cancel\w*|refund\w*|my (?:data|rights|information)|summari[sz]e|summary|key (?:points|takeaways)|what does (?:it|this) say)\b/i;
+  const CLAUSES = [
+    ["Renewing by itself", /\b(?:auto(?:matic(?:ally)?)?[- ]?renew\w*|renew\w* automatically|recurring (?:charge|billing|payment|subscription)\w*|until (?:you )?cancel\w*)\b/gi],
+    ["Free trials", /\b(?:free trial|trial period|end of (?:the|your) trial)\b/gi],
+    ["Fees and price changes", /\b(?:late fees?|additional (?:fees|charges)|(?:change|increase|adjust|raise)\w* (?:the |our |its |your )?(?:price|pricing|fee|rate)s?|penalt(?:y|ies)|surcharge|non-?payment)\b/gi],
+    ["Cancelling and refunds", /\b(?:cancel\w*|refund\w*|non-?refundable|money[- ]back)\b/gi],
+    ["Your data and who gets it", /\b(?:sell|share|disclose|transfer)\w* (?:your |the |any )?(?:personal|information|data)\b|\bthird[- ]part(?:y|ies)\b|\badvertis\w+ partners?\b|\btrain\w* (?:our )?(?:models?|ai)\b/gi],
+    ["What you upload", /\b(?:royalty-free|irrevocable|perpetual|sublicens\w+|worldwide licen[cs]e|grant (?:us|\w+) a[\w, -]{0,60}licen[cs]e)\b/gi],
+    ["Disputes and suing", /\b(?:binding arbitration|arbitrat\w+|class[- ]action|jury trial|waive\w*|governing law|exclusive jurisdiction)\b/gi],
+    ["Changing the terms", /\b(?:modify|change|update|amend|revise)\w* (?:or \w+ )?(?:these|this|the|our) (?:terms|agreement|policy|notice|conditions)\b|\bcontinued use\b/gi],
+    ["Closing your account", /\b(?:suspend|terminate|close|disable|deactivate)\w* (?:or \w+ )?(?:your|the|any) (?:account|access|service|use)\b/gi],
+    ["What they aren't responsible for", /\b(?:limitation of liability|not (?:be )?(?:liable|responsible)|"?as is"?|disclaim\w*|indemnif\w+|maximum liability)\b/gi],
+  ];
+  function finePrint(text, room = 5200) {
+    const units = splitUnits(bodyText(text), 420), found = [], none = [];
+    const used = new Set();
+    for (const [name, re] of CLAUSES) {
+      const hits = units.map((u, i) => ({ i, n: new Set((u.match(re) || []).map((x) => x.toLowerCase())).size })).filter((x) => x.n && !used.has(x.i) && units[x.i].length > 45);
+      if (!hits.length) { none.push(name.toLowerCase()); continue; }
+      hits.sort((a, b) => b.n - a.n || a.i - b.i);
+      hits.slice(0, 2).forEach((x) => used.add(x.i));
+      found.push({ name, quotes: hits.slice(0, 2).map((x) => units[x.i]) });
+    }
+    if (found.length < 2) return "";
+    const each = Math.max(140, Math.floor(room / found.reduce((a, f) => a + f.quotes.length, 0)) - 30);
+    return "The clauses that matter most, found in the whole document and copied word for word:\n" + found.map((f) => `${f.name}:\n` + f.quotes.map((q) => `- “${q.length > each ? q.slice(0, each).replace(/\s+\S*$/, "") + "…" : q}”`).join("\n")).join("\n") +
+      (none.length ? `\nNothing was found about: ${none.join(", ")}.` : "");
+  }
+
+  // ----- an event, as a calendar file -----
+  // "2026-12-20 19:30 UTC-05:00" / "2026-12-20" from the page's own data
+  function eventOf(text) {
+    const name = dataLine(text, "Event"), when = dataLine(text, "Starts");
+    const parse = (s) => {
+      const m = String(s || "").match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?(?:\s*UTC([+-]\d\d):?(\d\d)|\s*(UTC))?/);
+      if (!m) return null;
+      if (!m[4]) return { day: m[1] + m[2] + m[3] };
+      if (m[6] || m[8]) { const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) - (m[6] ? Math.sign(parseInt(m[6], 10) || 1) * (Math.abs(parseInt(m[6], 10)) * 60 + +m[7]) * 6e4 : 0)); return { at: d.toISOString().replace(/[-:]|\.\d+/g, ""), ms: +d }; }
+      return { at: `${m[1]}${m[2]}${m[3]}T${m[4]}${m[5]}00` }; // no time zone given: the time as it's written
+    };
+    const start = parse(when);
+    return name && start ? { name, start, end: parse(dataLine(text, "Ends")), where: dataLine(text, "Where") } : null;
+  }
+  function eventIcs(ev, url) {
+    const esc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/([;,])/g, "\\$1").replace(/\r?\n/g, "\\n");
+    const fold = (l) => l.replace(/(.{70})(?=.)/gu, "$1\r\n ");
+    const next = (d) => { const x = new Date(Date.UTC(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6, 8) + 1)); return x.toISOString().slice(0, 10).replace(/-/g, ""); };
+    const s = ev.start, e = ev.end && !!ev.end.day === !!s.day ? ev.end : null;
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Zen AI Sidebar//EN", "BEGIN:VEVENT", `UID:${Date.now().toString(36)}${Math.random().toString(36).slice(2)}@zen-ai-sidebar`,
+      "DTSTAMP:" + new Date().toISOString().replace(/[-:]|\.\d+/g, ""), s.day ? `DTSTART;VALUE=DATE:${s.day}` : `DTSTART:${s.at}`,
+      s.day ? `DTEND;VALUE=DATE:${next(e?.day || s.day)}` : e ? `DTEND:${e.at}` : "DURATION:PT2H",
+      "SUMMARY:" + esc(ev.name), ev.where ? "LOCATION:" + esc(ev.where) : "", url ? "URL:" + url : "", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).map(fold).join("\r\n") + "\r\n";
+  }
+
+  // ----- music -----
+  // Rate Your Music, Album of the Year, Pitchfork (and any page that says it's about an album). The album's own facts come from the page you
+  // have open. RYM and AOTY turn away automated visits, and RYM blocks people's addresses for them, so the sidebar never fetches pages
+  // from either on its own: they're read from your open tabs, or quoted from what the search engine shows.
+  const OPEN_TAB_ONLY = /^https?:\/\/(?:[\w-]+\.)*(?:rateyourmusic\.com|sonemic\.com|albumoftheyear\.org)\//i;
+  const ALBUM_URL = /^https?:\/\/(?:[\w-]+\.)*(?:rateyourmusic\.com\/release\/|albumoftheyear\.org\/album\/\d|pitchfork\.com\/reviews\/albums\/[\w-]+)/i;
+  const albumOf = (page) => { const album = dataLine(page?.text, "Album"), artist = dataLine(page?.text, "Artist"); return album ? { album, artist, year: (dataLine(page.text, "Released").match(/\b(?:19|20)\d\d\b/) || [])[0] || "" } : null; };
+  const RESEARCH_ASK = /\b(?:research|dig (?:into|deeper)|look into|deep dive|find out more|background|story behind|reception|critics?|reviews?|reviewers|acclaim\w*|what (?:do|did) (?:people|critics|everyone)|consensus|interviews?|making of|influences?)\b/i;
+  // Pitchfork prints readers' reviews under its critic's. Asked about one of them, the small model gets only that one: reading both, it
+  // put a reader's words in the critic's mouth.
+  function voiceOf(text, ask) {
+    const i = text.indexOf("\nREADERS' REVIEWS (");
+    if (i < 0) return text;
+    const by = dataLine(text, "Pitchfork's critic").split(/\s+/).at(-1).toLowerCase(), q = String(ask || "").toLowerCase();
+    const readers = /\b(?:readers?|users?|fans|listeners?|people|public|comment(?:er)?s|everyone)\b/.test(q), critic = /\b(?:critics?|reviewer|pitchfork|the review)\b/.test(q) || (by.length > 2 && q.includes(by));
+    if (readers === critic) return text;
+    const at = text.indexOf("=== PAGE TEXT ===");
+    return critic ? text.slice(0, i) : (at > 0 ? text.slice(0, at) + "=== PAGE TEXT ===" : "") + text.slice(i);
+  }
+  const MUSIC_PRESS = ["pitchfork.com", "albumoftheyear.org", "rateyourmusic.com", "metacritic.com", "wikipedia.org", "theguardian.com", "nme.com", "rollingstone.com", "stereogum.com", "thelineofbestfit.com", "thequietus.com", "ra.co", "residentadvisor.net",
+    "popmatters.com", "pastemagazine.com", "consequence.net", "sputnikmusic.com", "allmusic.com", "exclaim.ca", "clashmusic.com", "undertheradarmag.com", "npr.org", "nytimes.com", "theneedledrop.com", "slantmagazine.com", "diymag.com", "loudersound.com", "bandcamp.com", "complex.com", "thefader.com", "xxlmag.com", "hiphopdx.com", "beatsperminute.com"];
+  // Searches in several directions at once (the reviews, the scores, the background), then one page per publication, the press first.
+  async function albumSearch(a, signal) {
+    const who = `${a.artist} ${a.album}`.trim();
+    const queries = [`${who} album review`, `${who} pitchfork review`, `${who} album of the year metacritic score`, `${who} album ${a.year} interview recording background`.replace(/\s+/g, " ")];
+    let failed = "";
+    const sets = await pool(queries, 2, (q) => (failed ? [] : webSearch(q, signal).catch((e) => { if (signal?.aborted) throw e; failed = e.message; return []; }))); // two at a time, so the search engine isn't hit all at once; none after one that failed
+    const toks = ltokens(who), seen = new Set(), out = [];
+    const rank = (r) => { const h2 = hostOf(r.url), k = MUSIC_PRESS.findIndex((x) => h2 === x || h2.endsWith("." + x)); return k < 0 ? 50 : k; };
+    const all = sets.flatMap((s, i) => (Array.isArray(s) ? s : s?.results || []).map((r, j) => ({ ...r, i, j })));
+    for (const r of all.sort((x, y) => rank(x) - rank(y) || x.j - y.j)) {
+      const host = hostOf(r.url).split(".").slice(-2).join("."), text = `${r.title} ${r.snippet || ""} ${decodeURIComponent(r.url.replace(/%(?![\da-f]{2})/gi, ""))}`.toLowerCase();
+      if (seen.has(host) || (toks.length && toks.filter((w) => text.includes(w)).length < toks.length * 0.6)) continue;
+      seen.add(host); out.push(r);
+    }
+    return { results: out.slice(0, 9), queries, failed: out.length ? "" : failed };
+  }
+
+  // The report on an album, on the on-device model. Given five reviews at once it mixed up who said what, so each source is asked about on
+  // its own, and code puts the name, the score and the source number on each answer. Scores and quotes that aren't in the source are dropped.
+  const REPORT_ASK = /\b(?:research|dig (?:in|into|deeper)|look into|deep dive|find out more|reception|consensus|acclaim\w*)\b|\bwhat (?:do|did) (?:people|critics|everyone|reviewers) (?:think|say|make)\b/i;
+  const PRESS_NAME = { "theguardian.com": "The Guardian", "nme.com": "NME", "npr.org": "NPR", "nytimes.com": "The New York Times", "rollingstone.com": "Rolling Stone", "stereogum.com": "Stereogum", "thelineofbestfit.com": "The Line of Best Fit", "thequietus.com": "The Quietus", "ra.co": "Resident Advisor", "residentadvisor.net": "Resident Advisor",
+    "popmatters.com": "PopMatters", "pastemagazine.com": "Paste", "consequence.net": "Consequence", "sputnikmusic.com": "Sputnikmusic", "allmusic.com": "AllMusic", "exclaim.ca": "Exclaim!", "clashmusic.com": "Clash", "undertheradarmag.com": "Under the Radar", "theneedledrop.com": "The Needle Drop", "slantmagazine.com": "Slant", "diymag.com": "DIY", "loudersound.com": "Louder",
+    "bandcamp.com": "Bandcamp", "complex.com": "Complex", "thefader.com": "The Fader", "xxlmag.com": "XXL", "hiphopdx.com": "HipHopDX", "beatsperminute.com": "Beats Per Minute", "pitchfork.com": "Pitchfork", "wikipedia.org": "Wikipedia", "metacritic.com": "Metacritic", "albumoftheyear.org": "Album of the Year", "rateyourmusic.com": "RYM" };
+  const pressName = (url) => { const h2 = hostOf(url), k = Object.keys(PRESS_NAME).find((x) => h2 === x || h2.endsWith("." + x)); return k ? PRESS_NAME[k] : h2.replace(/^(?:www|en|m)\./, ""); };
+  async function albumReport(a, used, page, signal) {
+    const ask = `You read one web page about the album “${a.album}” by ${a.artist} and report what it says. Write at most three lines, each starting with its label:\nScore: the score or star rating the page gives the album, copied exactly\nView: what the writer thinks of the album and why, in one or two plain sentences\nStory: how the album was made, what it's about or what influenced it, in one or two plain sentences\nLeave out a line if the page has nothing for it. Use only what the page says, and don't mention the page.`;
+    const num = (s, re) => (String(s || "").match(re) || [])[1];
+    const list = [{ here: true, name: pressName(page.url), text: fitPage(voiceOf(page.text, "critic"), 5200, "review sound songs best weak production lyrics") }, ...used.map((r, i) => ({ n: i + 1, name: pressName(r.url), url: r.url, text: r.evidence || r.text || r.snippet || "", whole: r.whole || r.evidence || "", brief: `${r.title} ${r.snippet || ""}` }))];
+    // "Rating: 5 out of 5", "★★★★☆ 4/5", "8.6 / 10" near the top or the end of a review
+    const scoreIn = (t) => { const m = (t.slice(0, 1500) + "\n" + t.slice(-600)).match(/(?:rating|score|verdict|stars?)\b\W{0,4}(?:is |of )?(\d{1,3}(?:\.\d{1,2})?)\s*(?:\/|out of)\s*(5|10|100)\b|\b(\d(?:\.\d)?)\s*(?:\/|out of)\s*(5|10)\s*stars?\b/i); return m ? `${m[1] || m[3]} out of ${m[2] || m[4]}` : ""; };
+    const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    await pool(list, MODEL_PARALLEL, async (s) => {
+      if (/^(?:Album of the Year|RYM|Metacritic)$/.test(s.name) && !s.here) return; // averages: their numbers are read below, in code
+      if (s.text.length < 120) return;
+      const out = await askOnce(ask, s.text.slice(0, 6000), signal, true, 1100).catch((e) => { if (signal.aborted) throw e; return ""; });
+      for (const l of out.split("\n")) {
+        const m = l.match(/^\W*(score|view|story)\W*:\W*(.{4,})$/i);
+        if (!m || /\b(?:not (?:mentioned|given|stated|provided|specified|available)|no (?:score|rating|information|mention)|doesn't (?:say|mention|give)|does not (?:say|mention|give)|none|n\/a)\b/i.test(m[2].slice(0, 90))) continue;
+        const k = m[1].toLowerCase(), ok = m[2].replace(/\*\*/g, "").split(/(?<=[.!?][”"’)]?)\s+/).filter((x) => !groundAnswer(x, { base: s.text, sources: [] }).unsupported.length).join(" ").trim();
+        if (ok && !s[k]) s[k] = cap1(ok);
+      }
+      if (!s.here && s.name !== "Wikipedia") s.score = scoreIn(s.whole) || s.score;
+    });
+    const scores = dataBlock(page.text).split("\n").map((l) => l.match(/^((?:RYM|Pitchfork|Critic|User|Reader)[^:]*): (.+)$/)).filter((m) => m && /\d/.test(m[2]) && /rating|score/i.test(m[1])).map((m) => `**${/^(?:critic|user)/i.test(m[1]) ? "Album of the Year " + (/^c/i.test(m[1]) ? "critics" : "users") : /^reader/i.test(m[1]) ? "Pitchfork readers" : m[1].replace(/ (?:rating|score)$/i, "")}** ${m[2]}`);
+    for (const s of list.filter((x) => !x.here)) {
+      const of = `${s.brief} ${s.name === "Metacritic" ? s.text.slice(0, 3000) : ""}`;
+      if (s.name === "Album of the Year") {
+        // (from the search result: this site is never opened in the background)
+        const c = num(of, /critic score:?\s*(\d{1,3})\b/i), n = num(of, /critic score:?\s*\d{1,3}\D{0,20}?based on ([\d,]+)/i), u = num(of, /user score:?\s*(\d{1,3})\b/i);
+        if (c) scores.push(`**Album of the Year critics** ${c} out of 100${n ? ` (${n} reviews)` : ""} [${s.n}]`);
+        if (u) scores.push(`**Album of the Year users** ${u} out of 100 [${s.n}]`);
+      } else if (s.name === "RYM") { const r = num(of, /\b([0-4]\.\d{1,2})\s*(?:out of|\/)\s*5/i); if (r) scores.push(`**RYM** ${r} out of 5 [${s.n}]`); }
+      else if (s.name === "Metacritic") { const r = num(of, /metascore\D{0,24}(\d{2,3})\b/i); if (r) scores.push(`**Metacritic** ${r} out of 100 [${s.n}]`); }
+      else if (s.score && s.name !== "Wikipedia" && /\d/.test(s.score) && s.score.length < 40) scores.push(`**${s.name}** ${s.score.replace(/[.]$/, "")} [${s.n}]`);
+    }
+    const tag = (s) => (s.n ? ` [${s.n}]` : ""), views = list.filter((s) => s.view && s.name !== "Wikipedia"), stories = list.filter((s) => s.story && s.story !== s.view && !(s.here && s.name !== "Pitchfork") && !/\b\d+ (?:songs|tracks)\b/i.test(s.story) && /\b(?:record(?:ed|ing)|wr(?:ote|itten|iting)|produc\w+|studio|inspir\w+|influenc\w+|concept|about|titled?|named|began|started|during|tour\w*|home|collaborat\w+|sampl\w+|listen\w+|draws?|drew|based)\b/i.test(s.story)).sort((x, y) => (y.name === "Wikipedia") - (x.name === "Wikipedia")).slice(0, 3);
+    if (views.length + stories.length < 2) return "";
+    return [`Here's what I found about **${a.album}**${a.artist ? ` by ${a.artist}` : ""}.`, scores.length && `**Scores**\n\n${scores.map((s) => "- " + s).join("\n")}`,
+      views.length && `**What ${views.some((s) => s.here && s.name === "RYM") ? "reviewers" : "critics"} say**\n\n${views.map((s) => `- **${s.name === "RYM" ? "RYM users" : s.name === "Album of the Year" ? "Critics on Album of the Year" : s.name}${s.here ? " (this page)" : ""}:** ${s.view}${tag(s)}`).join("\n")}`,
+      stories.length && `**The story behind it**\n\n${stories.map((s) => s.story + tag(s)).join(stories.length > 1 ? "\n\n" : " ")}`].filter(Boolean).join("\n\n");
+  }
+
+  // ----- what exactly is this page? -----
+  // "Stuck on the Midi?" works because the sidebar knows which game it is. This does the same for everything else: what kind of page it
+  // is and what it's called, from its address, its title and the site's own data. No model is involved, and a page it isn't sure about
+  // gets the plain "Ask about this page".
+  const shortName = (s, max = 44) => {
+    s = String(s || "").replace(/\s+/g, " ").trim();
+    if (s.length <= max) return s;
+    const cut = s.match(/^(.{8,}?)(?:, | \| | [-–—] | \(|: )/); // a shop's title runs on: "Sony WH-1000XM6, Wireless Noise Cancelling…"
+    if (cut && cut[1].length <= max) return cut[1];
+    return s.slice(0, max).replace(/\s+\S*$/, "").replace(/[\s,;:–—-]+$/, "") + "…";
+  };
+  const tidyTitle = (title) => {
+    let t = String(title || "").replace(/^\(\d+\+?\)\s*/, "").replace(/\s+/g, " ").trim();
+    t = t.replace(/\s+[-–—|·•:]\s+(?:Wikipedia|YouTube|Google (?:Docs|Sheets|Slides)|Notion|GitHub|Reddit|Stack Overflow|Hacker News|X|Bluesky|Medium|Substack)$/i, "");
+    const parts = t.split(/\s+[|·•–—-]\s+/);
+    return parts.length > 1 && parts[0].length >= 8 ? parts[0] : t; // "Headline | The Site"
+  };
+  const GH = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)(?:\/(pull|issues|blob|discussions)\/([^/?#]+)(?:\/([^?#]*))?)?\/?(?:[?#].*)?$/i;
+  const GH_NOT_REPO = /^(?:orgs|settings|marketplace|topics|sponsors|features|about|login|notifications|explore|search|apps|users|collections|trending)$/i;
+  const GDOC = /^https?:\/\/docs\.google\.com\/(document|spreadsheets|presentation)\/(?:u\/\d+\/)?d\/([\w-]{20,})/i;
+  const THREAD_OPEN = /reddit\.com\/r\/[^/]+\/comments\/|news\.ycombinator\.com\/item\?|(?:x|twitter)\.com\/[^/]+\/status\/|bsky\.app\/profile\/[^/]+\/post\/|threads\.(?:net|com)\/@[^/]+\/post\/|\/questions\/\d+|lobste\.rs\/s\/|tildes\.net\/~[^/]+\/\w+/i;
+  // is the open thing the whole page, or one of many on it (a shop's category page lists products too)?
+  const isMainThing = (name, p) => {
+    const toks = [...new Set(ltokens(name))].slice(0, 6);
+    let where = String(p.title || "");
+    try { where += " " + decodeURIComponent(new URL(p.url).pathname).replace(/[-_/.+]+/g, " "); } catch {}
+    where = where.toLowerCase();
+    return !toks.length ? where.includes(String(name).toLowerCase()) : toks.filter((w) => where.includes(w)).length >= Math.max(1, toks.length * 0.5);
+  };
+  // { kind, name, sub }: pageKind's kinds, plus gdoc, gsheet, gslides, pr, issue, repo, ghfile, wiki, article and inbox
+  function whatIsThis(p) {
+    const url = String(p?.url || ""), none = { kind: "", name: "", sub: "" };
+    const title = /^(?:https?:|www\.|(?:loading|connecting)\b|new tab$|youtube$|google (?:docs|sheets|slides)$|notion$)/i.test(String(p?.title || "").trim()) ? "" : tidyTitle(p?.title); // still loading: no name yet
+    if (!url) return none;
+    if (ytId(url)) return { kind: "video", name: title, sub: "" };
+    const game = isPuzzleUrl(url) || pageKind(p) === "puzzle";
+    if (game) return { kind: "puzzle", name: whichGame(p)?.short || "the puzzle", sub: "" };
+    if (MAIL_APP.test(url)) {
+      // an opened message has its own long id in the address; the inbox doesn't
+      const open = /mail\.google\.com/.test(url) ? /#[^?]*\/[A-Za-z]{16,}/.test(url) : /\/(?:id|message|thread|read|topics?|messages?|all-mail\/[^/]+)\/[\w%=-]{8,}|\/[\w-]+\/[\w=-]{40,}/.test(url);
+      return { kind: open ? "mail" : "inbox", name: "", sub: "" };
+    }
+    const gd = url.match(GDOC);
+    if (gd) return { kind: { document: "gdoc", spreadsheets: "gsheet", presentation: "gslides" }[gd[1].toLowerCase()], name: title, sub: "" };
+    const gh = url.match(GH);
+    if (gh && !GH_NOT_REPO.test(gh[1])) {
+      const repo = `${gh[1]}/${gh[2]}`, n = gh[4] || "";
+      if (gh[3] === "pull") return { kind: "pr", name: "pull request #" + n, sub: repo };
+      if (gh[3] === "issues" && /^\d+$/.test(n)) return { kind: "issue", name: "issue #" + n, sub: repo };
+      if (gh[3] === "blob") return { kind: "ghfile", name: decodeURIComponent(url.split(/[?#]/)[0].split("/").pop()), sub: repo };
+      if (!gh[3]) return { kind: "repo", name: repo, sub: "" };
+    }
+    if (p.pdf || /^[^?#]*\.pdf(?:$|[?#])/i.test(url)) return { kind: "pdf", name: title.replace(/\.pdf$/i, "").replace(/_+/g, " "), sub: "" };
+    const kinds = dataKinds(p.text);
+    for (const k of ["album", "recipe", "product", "job", "event", "place"]) {
+      const name = kinds.includes(k) ? dataLine(p.text, NAME_LABEL[k]) : "";
+      if (name && isMainThing(name, p)) return { kind: k, name, sub: k === "album" ? dataLine(p.text, "Artist") : k === "job" ? dataLine(p.text, "Employer") : "" };
+    }
+    if (isNotionPage(url)) return { kind: "notion", name: title, sub: "" };
+    if (isTerms(p)) return { kind: "terms", name: "", sub: "" };
+    if (THREAD_SITE.test(url) && THREAD_OPEN.test(url)) return { kind: "thread", name: /\/questions\/\d+/.test(url) ? "question" : "", sub: "" };
+    if (/^https?:\/\/[\w-]+\.(?:m\.)?wikipedia\.org\/wiki\/(?!(?:Main_Page|Special:|Portal:))/i.test(url)) return { kind: "wiki", name: title, sub: "" };
+    const head = kinds.includes("article") ? dataLine(p.text, "Headline") : "";
+    if (head && isMainThing(head, p)) return { kind: "article", name: head, sub: "" };
+    if (pageKind(p) === "code") return { kind: "code", name: title, sub: "" };
+    return none;
+  }
+  // the same kind of page, by its address alone, for "Compare with my other tabs"
+  const SAME_KIND = { album: ALBUM_URL, product: /\/(?:dp|gp\/product|itm|ip|p|prd|products?|product-page|item)\/[\w%.-]{3,}|\/[\w-]+\.p(?:$|\?)|-p-?\d{4,}/i };
+  // a recipe that is already in grams and °C gets "Convert to cups" instead
+  const inMetric = (text) => { const d = dataBlock(text), n = (re) => (d.match(re) || []).length; return n(/\b\d+\s?(?:g|kg|ml|cl|dl|l)\b|°\s?C\b/g) > n(/\b(?:cups?|ounces?|oz|pounds?|lbs?|sticks?)\b|°\s?F\b/gi); };
+  // a draft without its markdown, for a box on a page that would show the asterisks
+  const plainOf = (md) => String(md || "").replace(/^\s*(?:here(?:'|’)?s|here is|sure|of course|certainly)\b[^\n]*:\s*\n+/i, "").replace(/```[^\n]*\n?([\s\S]*?)```/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^\s*(?:---+|\*\*\*+)\s*$/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,;:!?]|$)/gm, "$1$2").replace(/`([^`\n]+)`/g, "$1").replace(/\[([^\]]+)\]\(https?:[^)]+\)/g, "$1").replace(/ ?\[\d{1,2}\]/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  // how much of the room each attachment gets: short ones are kept whole, and the long ones share what's left equally
+  const shareOut = (lens, room) => {
+    const out = lens.map(() => 0);
+    let left = Math.max(0, room);
+    lens.map((n, i) => ({ n, i })).sort((a, b) => a.n - b.n).forEach((x, k, all) => { const s = Math.min(x.n, Math.floor(left / (all.length - k))); out[x.i] = s; left -= s; });
+    return out;
+  };
+  const isTerms = (p) => TERMS_TITLE.test(String(p?.title || "").slice(0, 120)) && (!p.text || p.text.length > 3000) && !THREAD_SITE.test(p.url || "");
+  // The greeting and the buttons under it. ask: a question (the page is searched for it); text alone: a job about the whole page.
+  // web: searches the web for that one message, whatever the globe says (the button says so). act: done in code, no model.
+  function greetingFor(it, o = {}) {
+    const q = (label, text, x = {}) => ({ label, text, ask: true, ...x }), job = (label, text) => ({ label, text });
+    const n = shortName(it.name), quoted = n ? `“${n}”` : "this";
+    const S = (id) => ({ skill: id });
+    switch (it.kind) {
+      case "recipe": return { title: `Making ${n}?`, items: [
+        o.metric ? q("Convert to cups and °F", "Convert this recipe to cups, ounces and Fahrenheit.") : q("Convert to grams and °C", "Convert this recipe to grams and Celsius."),
+        job("Shopping list", "Write a shopping list for this recipe: every ingredient with its amount, grouped by where it is in the shop."), q("What can I swap?", "Which ingredients in this recipe are easiest to swap, and for what?")] };
+      case "product": return { title: `Thinking about ${/^the /i.test(n) ? n : "the " + n}?`, items: [
+        ...(o.similar ? [{ label: o.similar > 1 ? `Compare with my ${o.similar} other tabs` : "Compare with my other tab", act: "compare" }] : []),
+        q("Is it worth it?", "Is this product worth it, going by its price, rating, specs and what reviewers say?"), q("What are the downsides?", "What are this product's downsides or weak points, from the specs and the reviews?"),
+        q("Check reviews on the web", `What do independent reviews say about the ${n}?`, { web: true })] };
+      case "album": return { title: `Listening to ${n}?`, items: [
+        q("Research this album", `Research the album ${it.name}${it.sub ? " by " + it.sub : ""}: what critics made of it, its scores, and the story behind it.`, { web: true }),
+        q("Sum up this page", "What does this page say about the album: how it's rated, what it sounds like, and what reviewers like and don't like?"),
+        q("Where do I start?", o.critic ? "Which songs does the reviewer single out, and what do they say about each one?" : "Which songs do reviewers on this page single out, and what do they say about each one? If none are singled out, say so and name the first three tracks."),
+        ...(o.similar ? [{ label: "Compare with my other tabs", act: "compare" }] : [])] };
+      case "job": return { title: it.sub ? `Applying to ${shortName(it.sub, 30)}?` : `Applying for ${n}?`, items: [
+        q("What do they want?", "What are the must-haves for this job, what's nice to have, and what would I be doing?"), q("Pay, place and hours", "What does the posting say about pay, location, remote work, hours and contract type?"),
+        job("Draft a cover note", "Write a short cover note for this job, in the first person. Leave a gap marked ___ wherever it needs something about me.")] };
+      case "event": return { title: `Going to ${n}?`, items: [
+        ...(o.event ? [{ label: "Add to my calendar", act: "calendar" }] : []), q("When and where?", "When and where is this, and what do tickets cost?"), q("What should I know?", "What should I know before going?")] };
+      case "place": return { title: `Heading to ${n}?`, items: [
+        q("Hours and address", "What are the opening hours and the address?"), q("What's it like?", "What's this place like, going by what the page and its reviews say?"), q("What should I try?", "What should I order or see here, according to the page?")] };
+      case "mail": return { title: "Replying to this email?", items: [
+        job("Draft a reply", "Write a reply to this email."), q("What do they need from me?", "What does this email ask me to do, and by when?"), job("Sum up the thread", "Summarize this email thread: what's been said, what's decided and what's still open.")] };
+      case "inbox": return { title: "Catching up on email?", items: [
+        q("What needs a reply?", "Going by the senders and subjects on screen, which of these emails probably need a reply from me?"), job("Sum up my inbox", "Give me a quick summary of the emails on screen.")] };
+      case "thread": return it.name === "question"
+        ? { title: "Looking for the answer?", items: [q("Best answer", "What's the best answer here, and why?"), q("Any catches?", "What caveats, corrections or better alternatives do the other answers and comments bring up?"), job("Explain it simply", "Explain the problem and its solution in plain language.")] }
+        : { title: "Catching up on this thread?", items: [q("What does everyone think?", "What do the commenters think overall?"), q("Where do they disagree?", "What are the main disagreements in the comments?"), q("Most useful comments", "Which comments add something useful: facts, experience or corrections?")] };
+      case "pr": return { title: `Reviewing ${it.name}?`, items: [
+        q("What does it change?", "What does this pull request change, and why?"), q("Anything risky?", "Is there anything risky, missing or unclear in this pull request's changes?"), q("Where does it stand?", "What's been raised in the discussion and the reviews, and what's still open?")] };
+      case "issue": return { title: `Looking into ${it.name}?`, items: [
+        q("What's the problem?", "What's the problem, and how is it reproduced?"), q("Is there a fix?", "Is there a fix or a workaround in this thread?"), q("Where does it stand?", "What's the current state of this issue and what happens next?")] };
+      case "repo": return { title: `Checking out ${shortName(it.name, 40)}?`, items: [q("What does it do?", "What does this project do, and who is it for?"), q("How do I install it?", "How do I install it and get started?"), q("Is it maintained?", "Does this project look active and well maintained, going by what's on the page?")] };
+      case "ghfile": case "code": return { title: it.kind === "ghfile" ? `Reading ${n}?` : "Stuck on this code?", items: [job("Explain the code", "Explain what the code on this page does, step by step."), q("Any problems in it?", "Do you see any bugs or risky parts in the code on this page?"), q("Show me an example", "Show me a short example of how to use this.")] };
+      case "gdoc": return { title: `Working on ${quoted}?`, items: [S("summarize"), job("Proofread it", "Proofread this document. List each mistake with its correction."), q("What's missing?", "What's unclear, missing or unfinished in this document?")] };
+      case "gsheet": return { title: `Working on ${quoted}?`, items: [q("What stands out?", "What stands out in this sheet?"), q("Highest and lowest", "Which is the highest, and which is the lowest?"), q("Add it up", "What's the total?")] };
+      case "gslides": return { title: `Presenting ${quoted}?`, items: [S("summarize"), q("What will people ask?", "What questions is the audience likely to ask?"), job("Speaker notes", "Write short speaker notes for each slide.")] };
+      case "notion": return { title: `Working on ${quoted}?`, items: [S("summarize"), S("actions"), q("What's still open?", "Which questions or decisions are still open on this page?")] };
+      case "pdf": return { title: `Reading ${quoted}?`, items: [S("summarize"), S("takeaways"), S("simple")] };
+      case "terms": return { title: "About to agree to this?", items: [q("What am I agreeing to?", "What am I agreeing to here? Tell me what matters in plain words."), q("Any catches?", "Are there any catches or unusual terms here?"), q("How do I get out?", "How do I cancel, get a refund or close my account?")] };
+      case "wiki": return { title: `Reading up on ${n}?`, items: [S("summarize"), S("simple"), job("Quiz me", "Quiz me on this page: five short questions, with the answers at the end.")] };
+      case "article": return { title: `Reading ${quoted}?`, items: [S("summarize"), S("takeaways"), S("simple")] };
+      case "video": return { title: n ? `Watching ${quoted}?` : "Ask about this video", items: null };
+      case "puzzle": return { title: `Stuck on ${it.name}?`, items: null };
+      default: return { title: "Ask about this page", items: [S("summarize"), S("takeaways"), S("simple")] };
+    }
   }
 
   // ---------- markdown -> DOM ----------
@@ -4876,18 +5850,44 @@
   });
   const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|ya?ml|toml|ini|log|xml|html?|css|scss|jsx?|tsx?|mjs|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|zsh|sql|r|lua|tex|srt|vtt)$/i;
   const isTextFile = (f) => /^text\//.test(f.type) || /json|xml|javascript|yaml/.test(f.type) || TEXT_EXT.test(f.name || "");
+  // A PDF has lines, not paragraphs: lines that carry on (the next one starts in lower case, or this one is cut with a hyphen or ends
+  // mid-sentence at full width) are joined again, so a passage found for a question is a whole one.
+  function pdfLines(items) {
+    const lines = [];
+    let cur = "";
+    for (const it of items) {
+      if (typeof it.str !== "string") continue;
+      cur += (cur && !/\s$/.test(cur) && it.str && !/^\s/.test(it.str) && it.gap ? " " : "") + it.str;
+      if (it.hasEOL) { lines.push(cur); cur = ""; }
+    }
+    if (cur) lines.push(cur);
+    const clean = lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+    const wide = Math.max(...clean.map((l) => l.length), 0) * 0.7;
+    let out = "";
+    for (const l of clean) {
+      if (!out) { out = l; continue; }
+      const last = out.slice(out.lastIndexOf("\n") + 1);
+      if (/[a-z]-$/.test(last) && /^[a-z]/.test(l)) out = out.slice(0, -1) + l;
+      else if (/^[a-z(,;]/.test(l) || (last.length >= wide && !/[.!?:]["”’)]?$/.test(last))) out += " " + l;
+      else out += "\n" + l;
+    }
+    return out;
+  }
   // best effort: Firefox ships pdf.js, so borrow it to read a PDF's text for non-Anthropic providers
   async function pdfText(buf) {
     try {
       const pdfjs = await import("resource://pdf.js/build/pdf.mjs");
       pdfjs.GlobalWorkerOptions.workerSrc = "resource://pdf.js/build/pdf.worker.mjs";
       const doc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
-      let out = "";
-      for (let p = 1; p <= Math.min(doc.numPages, 40) && out.length < 30000; p++) {
+      const pages = [];
+      let size = 0;
+      const n = Math.min(doc.numPages, 120);
+      for (let p = 1; p <= n && size < PAGE_MAX; p++) {
         const tc = await (await doc.getPage(p)).getTextContent();
-        out += tc.items.map((i) => i.str).join(" ") + "\n\n";
+        const text = pdfLines(tc.items);
+        if (text) { pages.push(doc.numPages > 1 ? `[Page ${p}]\n${text}` : text); size += text.length; }
       }
-      return out.trim();
+      return pages.join("\n\n").trim();
     } catch (e) { console.warn("[dia-sidebar] pdf.js text extraction failed", e); return ""; }
   }
 
@@ -4931,6 +5931,9 @@
     let trail = [];
     // NYT games: what code worked out for this answer (a safe hint, or the answers already given, for a question about them)
     let puzzleFacts = "", toldAnswers = "";
+    let translating = null; // the last thing translated in parts, for "carry on"
+    let webDown = false; // this answer was meant to use the web, and the search didn't work
+    let tableNote = "", compareNote = ""; // for this answer: a sum worked out from a table, and the comparison already shown above it
     const pagePills = new WeakMap(); // user message -> its page pill in the log (dimmed when the page was left out)
     let usePage = true, skill = null, formats = [], manage = false, webOn = false; // webOn: the globe button
     let lastAutoKey = ""; // the page that was last summarized automatically
@@ -5035,7 +6038,7 @@
     if (mm) {
       try {
         mm.loadFrameScript(
-          "data:application/javascript," + encodeURIComponent(
+          "data:application/javascript;charset=utf-8," + encodeURIComponent(
             `if (typeof __diaSel === "undefined") { var __diaSel = true; (${selectionWatcher.toString()})(); }`
           ),
           true
@@ -5149,9 +6152,9 @@
       return "";
     }
     function pasteCard() {
-      const t = readClipboard().replace(/\s+/g, " ").trim();
+      const t = tidyText(readClipboard());
       if (!t) { flashNote("Clipboard is empty (or not text)."); return; }
-      addContext({ kind: "clip", label: "Pasted", text: t.slice(0, 8000) });
+      addContext({ kind: "clip", label: "Pasted", text: t.slice(0, MAX_CHARS) });
     }
 
     // the camera button: attach a screenshot of the page (for models that can see images)
@@ -5175,9 +6178,9 @@
       }
       flashNote("Reading PDF…", true);
       const text = await pdfText(buf);
-      if (!text) { flashNote(activeModel().builtin ? "Couldn't read that PDF's text. AFM Server's apple.local model needs text; try copying the relevant passage into chat." : "Couldn't read that PDF's text. Try copying the relevant passage into chat."); return false; }
+      if (!text) { flashNote(activeModel().builtin ? "Couldn't read that PDF's text, and the on-device model needs text. Try copying the relevant passage into chat." : "Couldn't read that PDF's text. Try copying the relevant passage into chat."); return false; }
       clearNote();
-      addContext({ kind: "file", label: name, url, key: url, text: text.slice(0, 24000) });
+      addContext({ kind: "file", label: name, url, key: url, text: text.slice(0, PAGE_MAX) });
       return true;
     }
     async function addFile(f) {
@@ -5194,9 +6197,11 @@
         if (f.size > 30e6) { flashNote("That file is over 30 MB."); return; }
         const text = await officeText(await f.arrayBuffer(), name);
         if (!text) { flashNote("Couldn't find any text in " + name + "."); return; }
-        addContext({ kind: "file", label: name, text: text.slice(0, 30000) });
+        addContext({ kind: "file", label: name, text: text.slice(0, PAGE_MAX) });
       } else if (isTextFile(f)) {
-        addContext({ kind: "file", label: name, text: (await f.text()).slice(0, 24000) });
+        const text = await f.text();
+        // a table keeps its columns, so figures in it can be added up in code
+        addContext({ kind: "file", label: name, text: (/\.csv$/i.test(name) ? csvRows(text).map((r) => r.join(" | ")).join("\n") : text).slice(0, PAGE_MAX) });
       } else {
         flashNote("Unsupported file. Images, PDFs, Word/Excel/PowerPoint and text/code files work.");
       }
@@ -5270,6 +6275,7 @@
     const tabRefs = () => refs.filter((r) => r.kind === "tab" && !r.pageSource);
 
     // runs a read for a card that is already on screen; if it fails the card goes away with a note
+    const tidyText = (t) => String(t || "").replace(/[ \t\u00a0]{3,}/g, "  ").replace(/\n{3,}/g, "\n\n").trim();
     function readInto(ref, work) {
       renderPills();
       const job = (async () => {
@@ -5298,16 +6304,17 @@
         }
         let text = "", url = key;
         if (!tab.pending) { // a live tab: read what is on screen
-          try { const d = await getPageText(tab.linkedBrowser); text = (d?.text || "").replace(/\s+/g, " ").trim(); url = d?.url || key; } catch {}
+          try { const d = await getPageText(tab.linkedBrowser); text = tidyText(d?.text); url = d?.url || key; } catch {}
         }
         if (!text) { // a sleeping tab (or one that wouldn't answer): fetch the page itself
           const pg = await fetchReadable(key, null, { credentials: "include", ms: 10000 });
-          if (pg.ok) text = ((pg.desc ? pg.desc + " " : "") + pg.text).replace(/\s+/g, " ").trim();
+          if (pg.blocked) { refs = refs.filter((x) => x !== ref); flashNote(`Open “${(ref.label || "that tab").slice(0, 40)}” once first: ${hostOf(key)} can only be read from an open tab.`); return; }
+          if (pg.ok) text = tidyText((pg.desc ? pg.desc + "\n" : "") + pg.text);
         }
         if (!text) throw new Error("empty");
         if (!refs.includes(ref)) return; // removed while reading
         if (refs.some((r) => r !== ref && r.kind === "tab" && r.url === url)) { refs = refs.filter((x) => x !== ref); return; }
-        ref.text = text.slice(0, 6000); ref.url = url;
+        ref.text = text.slice(0, PAGE_MAX / 2); ref.url = url;
       });
     }
     // a link from the page, opened and read like a tab
@@ -5321,7 +6328,7 @@
         const pg = await fetchReadable(key, null, { ms: 10000 });
         if (!pg.ok || !pg.text) throw new Error("unreadable");
         if (!refs.includes(ref)) return;
-        ref.text = ((pg.desc ? pg.desc + " " : "") + pg.text).replace(/\s+/g, " ").trim().slice(0, 6000);
+        ref.text = tidyText((pg.desc ? pg.desc + "\n" : "") + pg.text).slice(0, PAGE_MAX / 2);
         if (pg.title && (ref.label || "").length < 12) ref.label = pg.title.slice(0, 120);
       });
     }
@@ -5482,11 +6489,84 @@
       setTimeout(() => search.focus(), 0);
     }
 
-    const snapshotTabs = () => gBrowser.tabs.filter((t) => !t.hidden && !t.hasAttribute?.("zen-empty-tab")).slice(0, 60);
-    const tabListText = (tabs) => tabs.map((t, i) =>
-      `${i + 1}. ${(t.label || "Untitled").slice(0, 80)} — ${t.linkedBrowser?.currentURI?.spec || ""}` +
-      (t.pinned ? " [pinned]" : "") + (t.group?.label ? ` [group: ${t.group.label}]` : "") + (t === gBrowser.selectedTab ? " [current]" : "")
-    ).join("\n");
+    const snapshotTabs = () => gBrowser.tabs.filter((t) => !t.hidden && !t.hasAttribute?.("zen-empty-tab")).slice(0, provider() === "apple" ? 80 : 200);
+    // the same page open twice: { id of the extra tab: id of the one to keep }. A pinned tab, or the one you're looking at, is the one kept.
+    function duplicateTabs(tabs) {
+      const seen = new Map(), dup = new Map(), keep = (t) => (t === src || t === gBrowser.selectedTab ? 2 : t.pinned ? 1 : 0);
+      tabs.forEach((t, i) => {
+        const u = tabUrl(t);
+        if (!/^https?:/.test(u)) return;
+        const key = normUrl(/#.*\//.test(u) ? u : u.split("#")[0]), first = seen.get(key); // (#/inbox is a place in an app, #top isn't)
+        if (first === undefined) { seen.set(key, i); return; }
+        if (keep(t) > keep(tabs[first])) { if (!tabs[first].pinned) dup.set(first + 1, i + 1); seen.set(key, i); }
+        else if (!t.pinned && t !== src) dup.set(i + 1, first + 1);
+      });
+      return dup;
+    }
+    const tabListText = (tabs) => {
+      const dup = duplicateTabs(tabs);
+      return tabs.map((t, i) =>
+        `${i + 1}. ${(t.label || "Untitled").slice(0, 80)} — ${(t.linkedBrowser?.currentURI?.spec || "").slice(0, 160)}` +
+        (t.pinned ? " [pinned]" : "") + (t.group?.label ? ` [group: ${t.group.label}]` : "") + (t === gBrowser.selectedTab ? " [current]" : "") + (dup.has(i + 1) ? ` [same page as ${dup.get(i + 1)}]` : "")
+      ).join("\n");
+    };
+    // "@Tabs" on the on-device model: the model only says what each tab is about, the rest is code (see TAB_TOPICS)
+    // Returns { actions, say }: the same proposal the larger models write themselves.
+    async function tidyTabs(ask, signal) {
+      const tabs = tabSnap, dup = duplicateTabs(tabs), q = String(ask || "").trim();
+      const wantsClose = /\b(?:close|remove|get rid|shut|kill)\b/i.test(q), wantsGo = !wantsClose && /\b(?:switch|go to|jump|find|where|which tab|what tab)\b/i.test(q), onlyDup = /\bduplicates?\b/i.test(q) && !/\b(?:group|organi[sz]e|sort)\b/i.test(q);
+      const wantsGroup = !onlyDup && !wantsGo && (/\b(?:tidy|clean|declutter|organi[sz]e|sort|group|arrange|put)\b/i.test(q) || !wantsClose);
+      // "the tabs about React", "my recipe tabs": only those
+      const about = ((q.match(/\btabs? (?:that are |which are )?(?:about|on|for|from|with|related to|to do with) (.{2,60}?)[.?!]*$/i) || q.match(/\b(?:group|close|put|collect|gather|remove)\b (?:up |together |all |of |the |my |those |these )*(.{2,40}?) tabs?\b/i) || [])[1] || "").replace(/^(?:the|my|all)\s+/i, "").trim();
+      const topic = /^(?:duplicate|open|other|all|everything|old|unused|extra|them|these|those|up)?s?$/i.test(about) ? "" : about;
+      const name = (t) => `${(t.label || "Untitled").slice(0, 80)} (${hostOf(tabUrl(t)) || "browser page"})`;
+      const num = (t) => tabs.indexOf(t) + 1, real = tabs.filter((t) => !dup.has(num(t)) && /^https?:/i.test(tabUrl(t) || ""));
+      const mean = async (what, among) => { // which tabs someone means: one yes or no for each
+        const ok = new Set(), words = ftokens(what).filter((w) => w.length > 2 && !QGENERIC.has(w)), parts = [];
+        for (let i = 0; i < among.length; i += 14) parts.push(among.slice(i, i + 14));
+        for (const t of among) if (words.length && words.every((w) => name(t).toLowerCase().includes(w.replace(/(?:es|s)$/, "")))) ok.add(t); // its title says so
+        // (a few made-up tabs go in too: if it says yes to those, it didn't understand, and its answers aren't used)
+        const decoys = ["Tomorrow's weather forecast (weather.example)", "Printer paper, 500 sheets (office.example)", "Funny cat videos (clips.example)"];
+        await pool(parts, MODEL_PARALLEL, async (g) => {
+          const out = await askOnce(`For every numbered browser tab, write one line in this form: number. what the tab is about, in two or three words: yes or no. Write yes only when the tab is about ${what.slice(0, 80)}. Most tabs are not.`, [...g.map(name), ...decoys].map((s, i) => `${i + 1}. ${s}`).join("\n"), signal, true);
+          const yes = new Set();
+          let n = 0, fooled = 0;
+          for (const l of out.split("\n")) { const a = l.match(/^\W*(\d+)\s*[.):-]/), b = l.match(/\b(yes|no)\b\W*$/i); if (a) n = +a[1]; if (b && /yes/i.test(b[1])) { if (g[n - 1]) yes.add(g[n - 1]); else fooled++; } }
+          if (fooled < 2) yes.forEach((t) => ok.add(t));
+        });
+        return among.filter((t) => ok.has(t));
+      };
+      const closing = new Set((wantsClose || wantsGroup || onlyDup) && !topic && !wantsGo ? dup.keys() : []);
+      const free = real.filter((t) => !t.pinned && !t.group), groups = [];
+      let go = null, picked = [];
+      if (wantsGo) {
+        const words = ftokens(q).filter((w) => !QGENERIC.has(w) && !/^(?:tabs?|switch|find|open|jump|where|page)$/.test(w)), hits = (t) => { const s = name(t).toLowerCase(); return words.filter((w) => s.includes(w.replace(/(?:es|s)$/, ""))).length; };
+        const best = [...real].sort((a, b) => hits(b) - hits(a)); // the words of the request in a tab's title settle it; otherwise the model is asked
+        go = best.length && hits(best[0]) > (best[1] ? hits(best[1]) : 0) ? best[0] : (await mean(`what this describes: ${q}`, real)).sort((a, b) => hits(b) - hits(a))[0] || null;
+      } else if (topic) {
+        picked = await mean(topic, wantsClose ? real.filter((t) => !t.pinned && t !== src) : free);
+        if (wantsClose) picked.forEach((t) => closing.add(num(t)));
+        else if (picked.length > 1) groups.push({ type: "group", ids: picked.map(num), name: shortName(topic[0].toUpperCase() + topic.slice(1), 30) });
+      } else if (wantsGroup && free.length > 1) {
+        let lines = "";
+        for (const n of [70, 45, 28, 18]) { lines = free.map((t, i) => `${i + 1}. ${(t.label || "Untitled").slice(0, n)} (${hostOf(tabUrl(t))})`).join("\n"); if (estTokens(lines) < 2300) break; }
+        const out = await askOnce(TAB_TOPICS, lines, signal, true, 400 + free.length * 40), by = new Map();
+        for (const l of out.split("\n")) {
+          const m = l.match(/^\W*(\d+)\s*[:.)-]+\s*(.+)$/), t = m && free[m[1] - 1], s = m ? m[2].split(/[:(–]| - /)[0].replace(/[*_."]/g, "").trim() : "";
+          if (!t || !s || s.length > 32 || NO_TOPIC.test(s)) continue;
+          const k = s.toLowerCase().replace(/s$/, ""), g = by.get(k) || { name: s, ts: [] };
+          if (![...by.values()].some((x) => x.ts.includes(t))) g.ts.push(t);
+          by.set(k, g);
+        }
+        for (const g of by.values()) if (g.ts.length > 1 && !(g.ts.length === free.length && free.length > 5)) groups.push({ type: "group", ids: g.ts.map(num), name: g.name[0].toUpperCase() + g.name.slice(1) });
+      }
+      const actions = [...(closing.size ? [{ type: "close", ids: [...closing] }] : []), ...groups, ...(go ? [{ type: "switch", id: num(go) }] : [])];
+      const extra = topic && wantsClose ? closing.size : 0, d = closing.size - extra, used = groups.reduce((a, g) => a + g.ids.length, 0);
+      const bits = [d ? `close ${d} duplicate${d > 1 ? "s" : ""}` : "", extra ? `close ${extra} tab${extra > 1 ? "s" : ""}` : "", groups.length ? `sort ${used} tabs into ${groups.length} group${groups.length > 1 ? "s" : ""}` : "", go ? `switch to “${shortName(go.label, 60)}”` : ""].filter(Boolean);
+      const n = `You have ${tabs.length} tab${tabs.length === 1 ? "" : "s"} open here.`;
+      const none = wantsGo ? "I couldn't tell which one you mean." : onlyDup ? "None of them are duplicates." : topic ? `${picked.length === 1 ? "Only one is" : wantsGroup && free.length < real.length ? "None of the tabs that aren't in a group yet seem to be" : "None of them seem to be"} about “${topic}”.` : "I don't see anything worth changing: no duplicates, and nothing that clearly belongs together.";
+      return { actions, say: actions.length ? `${n} I can ${bits.length > 1 ? bits.slice(0, -1).join(", ") + " and " + bits.at(-1) : bits[0]}. Nothing changes until you press Apply.` : `${n} ${none}` };
+    }
 
     // ----- popup menu: / skills, @ mentions, + add -----
     const onDocDown = (e) => { if (pop && !pop.el.contains(e.target) && !e.target.closest(".dia-add")) closePop(); };
@@ -5664,12 +6744,35 @@
     }
 
     // ----- request building -----
-    // the page text fitted to the model in use (cached per size, so switching models mid-chat re-fits it)
-    function pageCtx() {
-      const size = chunkSize();
+    // what to look for in a long page or attachment: the request, and for a short follow-up ("and for kids?") the question before it too
+    const focusOf = (m) => {
+      const q = m?.content || "";
+      if (m?.fromSkill || ftokens(q).length >= 4) return q;
+      const i = convo.indexOf(m), prev = i > 0 ? [...convo.slice(0, i)].reverse().find((x) => x.role === "user" && !x.fromSkill) : null;
+      return prev ? q + " " + prev.content.slice(0, 300) : q;
+    };
+    // the page text fitted to the model in use, around what was asked (cached per size and question)
+    function pageCtx(query = "") {
+      const size = chunkSize(), key = size + "|" + query;
       if (page.text.length <= size) return page.text;
       page.ctx = page.ctx || {};
-      try { return (page.ctx[size] ??= fitPage(page.text, size)); } catch { return page.text.slice(0, size); }
+      try { return (page.ctx[key] ??= fitPage(page.text, size, query)); } catch { return page.text.slice(0, size); }
+    }
+    const hasText = (r) => r.kind !== "image" && !sendsRaw(r) && !r.loading && !r.pageSource && !!(r.text || "").trim();
+    // What's attached to this message. Apple's model only gets the newest message (the rest as a short transcript), so a follow-up about
+    // tabs or files sent a message or two ago ("which one is lighter?") has to bring them along again.
+    function attachedTo(m) {
+      const own = (m?.refs || []).filter((r) => hasText(r) || (r.kind === "image" && canSeeFiles()));
+      if (own.length || provider() !== "apple" || !m || m.manage) return own;
+      const i = convo.indexOf(m), before = convo.slice(Math.max(0, (i < 0 ? convo.length : i) - 4), i < 0 ? undefined : i).reverse().filter((x) => x.role === "user");
+      for (const [k, u] of before.entries()) {
+        const had = (u.refs || []).filter((r) => hasText(r) || (k === 0 && r.kind === "image" && canSeeFiles()));
+        if (!had.length) continue;
+        const texts = had.filter(hasText);
+        if (!texts.length || aboutPage(m.label || m.content, { url: "", title: texts.map((r) => r.label || "").join(" "), text: texts.map((r) => r.text).join("\n") }, false).about) return had;
+        return [];
+      }
+      return [];
     }
     const refHead = (r) =>
       r.kind === "tab" ? `ANOTHER TAB THE USER ATTACHED (${r.label || "tab"})`
@@ -5681,18 +6784,24 @@
     // newest: this is the message being answered (earlier ones are history)
     function userText(m, newest, fitCap = 3600) {
       const apple = provider() === "apple";
-      const pageCap = Math.max(600, Math.min(2400, fitCap - 1200)); // the page card shrinks with the budget; the request itself never does
       let t = apple && (m.fromSkill || m.content === DEFAULT_PROMPT || m.content === pref("prompt", DEFAULT_PROMPT)) ? chatty(m.content) : m.content;
       const fm = (m.formats || []).map((id) => FORMATS.find((f) => f.id === id)?.prompt).filter(Boolean);
       if (fm.length) t += "\n\n" + fm.join(" ");
-      for (const r of m.refs || []) {
-        // the page goes with the newest message only: it used to be repeated in every earlier message of the chat as well
-        if (r.kind === "image" || sendsRaw(r) || r.loading || (r.pageSource && (m.pageSkipped || !newest))) continue;
-        const cap = r.kind === "file" ? (apple ? 3000 : 20000) : r.pageSource ? (apple ? pageCap : 16000) : apple ? 2000 : 8000;
-        // the page you're on (re-read just before this message) keeps its on-screen state and the passages about the question
-        const body = r.pageSource ? fitPage(apple ? leanBoard(r.text) : r.text, cap, wholePageTask(m) ? "" : m.content) : (r.text || "").slice(0, cap);
-        t += `\n\n=== ${r.pageSource ? `THE PAGE THE USER IS VIEWING, AS IT IS RIGHT NOW (${r.label || "page"})` : refHead(r)} ===\n${body}`;
-      }
+      // The page you're on (re-read just before this message) goes with the newest message only, and on Apple in a block of its own.
+      // Tabs and files share the room, and one that's longer than its share is cut to the passages about the question: each used to be
+      // cut to its first 2,000 characters on Apple (8,000 elsewhere), and with three attached the last one could vanish.
+      const whole = wholePageTask(m), rewrite = isWriting(m), look = focusOf(m) + (newest ? "" : " " + ([...convo].reverse().find((x) => x.role === "user")?.content || "").slice(0, 300));
+      const fitDoc = (r, cap) => {
+        const text = r.text || "";
+        if (text.length <= cap) return text;
+        if (rewrite && !r.pageSource) return text.slice(0, cap) + "\n[…the rest was too long to include]"; // text to translate or rewrite stays in one piece
+        const notes = newest && r.notes?.q === m.content ? `Notes from reading all of it: ${r.notes.text}\n\nPassages from it:\n` : "";
+        return notes + fitPage(text, Math.max(200, cap - notes.length), whole ? "" : look);
+      };
+      if (!apple && newest && !m.pageSkipped) for (const r of (m.refs || []).filter((x) => x.pageSource && !x.loading)) t += `\n\n=== THE PAGE THE USER IS VIEWING, AS IT IS RIGHT NOW (${r.label || "page"}) ===\n${fitDoc(r, chunkSize())}`;
+      const docs = newest ? attachedTo(m).filter(hasText) : (m.refs || []).filter(hasText);
+      const room = apple ? fitCap - t.length - docs.length * 90 : isNative() ? 160000 : 28000, share = shareOut(docs.map((r) => r.text.length), room);
+      docs.forEach((r, i) => { t += `\n\n=== ${refHead(r)} ===\n${fitDoc(r, share[i])}`; });
       if (m.manage && newest) t += `\n\n=== OPEN TABS ===\n${tabListText(tabSnap)}\n\n${TABS_PROTOCOL}`;
       // Keep a pile of attachments from overwhelming the small on-device context window.
       return apple && t.length > fitCap ? t.slice(0, fitCap - 40) + "\n[…additional request or attachment text omitted]" : t;
@@ -5706,19 +6815,21 @@
       const lastU = [...convo].reverse().find((m) => m.role === "user");
       const firstU = convo.find((m) => m.role === "user");
       const firstTurn = lastU === firstU;
-      const includePage = !!(page && !page.none && (firstTurn ? lastU?.pageContext !== false : !pageRefPromoted));
+      const apple = provider() === "apple";
+      // (on Apple the page has its own block with every message: follow-ups used to get a quarter of the room the first one had)
+      const includePage = !!(page && !page.none && !lastU?.pageSkipped && (firstTurn ? lastU?.pageContext !== false : !pageRefPromoted || (apple && (lastU?.refs || []).some((r) => r.pageSource))));
+      const whole = wholePageTask(lastU || { content: "" }), look = focusOf(lastU);
       const req = lastU?.content || pref("prompt", DEFAULT_PROMPT);
       const noWebNote = "\n\nYou cannot search or browse the internet in this chat. Work only from the page, what the user attached, and the page's own links listed above (if any). If the answer isn't there, say so plainly in one short sentence and answer what you can. Never claim to have looked anything up online. " +
         "Only when a good answer really depends on information from the web (current events, prices, dates or facts that aren't in the material above), add [[suggest-web]] on its own line at the very end; the user will be offered a web search. Don't add it when the page, the attachments or general knowledge answer the question, or for summaries, rewrites, translations or explanations of the page.";
+      const webDownNote = "\n\nThe web search didn't work this time, so you have nothing from the web. The user has been told. Answer from the page and what's attached, and say which part of the question you couldn't look up. Never give a score, a quote or anything else as if you had found it.";
       // when a sentence was already said before researching, the answer carries on from it
       const leadNote = lead ? `\n\nYou have already started this reply by telling the user: “${lead}” Carry straight on from there with what you found. Don't repeat that sentence or greet them again.` : "";
-      let ctx = includePage ? pageCtx() : "";
       // On YouTube every transcript line is prefixed with its [mm:ss] stamp (so "Key moments" can cite
       // times). For anything not about timing, strip them so the model doesn't echo them.
-      if (includePage && page?.youtube && !/\btimestamp|\bmoment|\bchapter|time ?code|mm:ss|\bjump to\b/i.test(req)) {
-        ctx = ctx.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/gm, "").replace(/ \(each line is prefixed with its \[mm:ss\] timestamp\)/, "");
-      }
-      const apple = provider() === "apple";
+      const unstamp = (t) => (includePage && page?.youtube && !/\btimestamp|\bmoment|\bchapter|time ?code|mm:ss|\bjump to\b/i.test(req)
+        ? t.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/gm, "").replace(/ \(each line is prefixed with its \[mm:ss\] timestamp\)/, "") : t);
+      const ctx = includePage && !apple ? unstamp(pageCtx(whole ? "" : look)) : "";
       const pageOn = !!(page && !page.none && !lastU?.pageSkipped && (includePage || (lastU?.refs || []).some((r) => r.pageSource)));
       const kind = pageOn ? pageKind(page) : "", puzzle = kind === "puzzle";
       const writing = isWriting(lastU);
@@ -5732,61 +6843,102 @@
       // (follow-up turns carry the page as its removable card instead, so the links stay for as long as the page does)
       // (on the small model, the links of a puzzle, an inbox, a shop, a recipe or a job board are menus and other listings: noise in a
       // small window; and a writing task doesn't need them)
-      const linksOn = !!(pageOn && page.links?.length && !(apple && (writing || ["puzzle", "mail", "product", "recipe", "job", "pdf"].includes(kind))));
+      const linksOn = !!(pageOn && page.links?.length && !(apple && (writing || ["puzzle", "mail", "product", "recipe", "job", "pdf", "album", "terms", "pr", "gdoc", "gsheet"].includes(kind))));
       const linkTxt = linksOn ? linksPrompt(page.links, req, apple ? (webCtx ? 420 : 760) : 7000, apple ? 8 : 40, apple) : "";
-      const pageBlock = (includePage ? `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${ctx}${linkTxt}` : linkTxt.trim()) + (gameNote ? "\n\n" + gameNote : "");
+      // sums from a table, a table of the pages being compared, the clauses of a long document: worked out or found in code (see generate)
+      const workedOut = resuming ? "" : [tableNote && `(${tableNote}. Use this result exactly as it is.)`, compareNote && `(This comparison was made from each site's own data, and the user can already see it:\n${compareNote}\nDon't repeat it or make another table. Answer the question from it in a few sentences: how they differ in ways that matter, and who each one suits.)`].filter(Boolean).join("\n\n");
+      const pageBlock = (includePage ? `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${ctx}${linkTxt}` : linkTxt.trim()) + (gameNote ? "\n\n" + gameNote : "") +
+        (!apple && kind === "terms" && page.text.length > chunkSize() ? "\n\n" + finePrint(page.text, 9000) : "") + (!apple && workedOut ? "\n\n" + workedOut : "");
       if (apple) {
+        const piece = resuming || webCtx || deep ? null : textToWorkOn(lastU, convo);
+        if (piece && piece.text.length <= 6000) {
+          const how = (lastU.formats || []).map((id) => FORMATS.find((f) => f.id === id)?.prompt).filter(Boolean).join(" ");
+          return { system: EDIT_SYSTEM + EDIT_PLAIN, pageBlock: "", web: false, evidence: null,
+            messages: [{ role: "user", content: `What to do: ${req}${how ? " " + how : ""}\n\nThe text:\n${piece.text}` }] };
+        }
         const upto = resuming ? convo : convo.slice(0, convo.lastIndexOf(lastU));
-        const system = systemPrompt() + leadNote + (lastU?.web ? "" : noWebNote) +
+        const system = systemPrompt() + leadNote + (webDown && !webCtx ? webDownNote : lastU?.web ? "" : noWebNote) +
           appleKindNote(kind, page, lastU) +
           (soft ? "\n\nThis is an ordinary, harmless request about a web page the user is reading. If the page touches on sensitive subjects, stay factual and neutral and simply help with what was asked." : "");
         const calc = resuming ? "" : calcHints(req);
+        const attached = attachedTo(lastU), docs = attached.filter(hasText), images = attached.filter((r) => r.kind === "image");
+        const units = resuming ? "" : unitHints(req, [pageOn ? page.text : "", ...docs.map((r) => r.text)].filter(Boolean)[0] || ""); // "in grams", "in km"
         const scaled = resuming || !pageOn ? "" : recipeHints(req, page.text); // a recipe doubled, halved or made for N people
         const fit = (text, limit) => text.length <= limit ? text : text.slice(0, Math.max(0, limit - 44)) + "\n[…context shortened for the on-device model]";
-        const tfull = soft ? "" : upto.slice(-4).map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${(m.label || m.content).slice(0, m.role === "user" ? 300 : 700)}`).join("\n");
+        // A long earlier answer in the prompt gets said all over again before the new one. Only a request about that answer ("make it shorter",
+        // "what was the second point?") needs all of it; for anything else its opening is enough to know what was talked about.
+        const reworks = resuming || writing || ABOUT_ANSWER.test(req), keep = (m, i, all) => (m.role === "user" ? 300 : reworks && i === all.length - 1 ? 900 : reworks ? 500 : 220);
+        const tfull = soft ? "" : upto.slice(-4).map((m, i, all) => { const t = m.label || m.content, n = keep(m, i, all); return `${m.role === "user" ? "User" : "Assistant"}: ${t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + " […]" : t}`; }).join("\n");
         // ONE budget for the whole prompt. Each part used to have its own character cap, and together they could fill most of
         // the 4,096-token window and leave the answer no room. Now the parts start at their usual size and, if the total is
         // still too big, the earlier chat shrinks first, then the search results, then the page, then the attachments.
-        // Tokens are estimated at 3.2 characters each, on the safe side for English with markup.
-        // A board or an answer list ("1A ABBA, 4A …", "Letters drawn on the board: A B C") is mostly one-letter tokens, so it is also
-        // counted piece by piece (a short word, up to three digits, a symbol) and the larger count is used. After AFM Server gave up on
-        // a request (tight), the retry is given a lot more room.
-        const LIMIT = tight ? 2100 : 3000, toks = (str) => Math.max(Math.ceil(str.length / 3.2), (String(str).match(/[A-Za-z]{1,7}|\d{1,3}|[^\sA-Za-z\d]/g) || []).length);
+        // Tokens are counted with estTokens, which is fitted to Apple's own tokenizer. After a request turned out too long after all
+        // (tight), the retry is given a lot more room. A picture takes about 140 tokens, whatever its size.
+        const LIMIT = (tight ? 2100 : 2950) - images.length * 140;
         // many linked pages: they are the material now, so they get most of the room and the page (mostly a list of links) less
-        let cap = webCtx?.many ? { chat: 800, web: 5200, page: 1000, ask: 3600 } : { chat: webCtx ? 1000 : 1600, web: 3000, page: (webCtx ? 2200 : 4200) * (soft ? 0.6 : 1), ask: 3600 };
+        let cap = webCtx?.many ? { chat: 800, web: 5600, page: 1000, ask: 3600 } : { chat: webCtx ? 1000 : 1600, web: 3400, page: (webCtx ? 2600 : 5600) * (soft ? 0.6 : 1), ask: 3600 };
         const FLOOR = { chat: 300, web: webCtx?.many ? 3000 : 1200, page: webCtx?.many ? 600 : 900, ask: 1500 };
+        const docLen = docs.reduce((a, r) => a + r.text.length, 0);
+        if (docLen > 2000 && !webCtx?.many) { // attached tabs and files: they and the page are equals, and share the room
+          const room = (webCtx ? 4200 : 8000) * (soft ? 0.6 : 1), n = docs.length + (includePage ? 1 : 0), each = room / n;
+          cap.page = includePage ? Math.max(1000, Math.round(each)) : 0;
+          cap.ask = Math.round(room - cap.page) + Math.min(1200, req.length);
+          FLOOR.ask = Math.min(cap.ask, 2400);
+        }
+        // what was found on the web for the last answer is still there for a question about it ("how did they record it?")
+        const lastSaid = upto.filter((m) => m.role === "assistant").at(-1), earlierWeb = webCtx || resuming || soft || writing || !lastSaid?.webText ? "" : lastSaid.content + "\n" + lastSaid.webText;
+        const pageText = !includePage ? "" : unstamp(puzzle ? leanBoard(page.text) : kind === "album" ? voiceOf(page.text, req) : page.text);
+        const head = (what) => `=== PAGE THE USER IS VIEWING${what} ===\nTitle: ${page.title}\nURL: ${page.url}\n\n`;
         const make = () => {
           const transcript = tfull.length <= cap.chat ? tfull : "…" + tfull.slice(-cap.chat);
-          const body = !includePage ? "" : deep ? `=== PAGE THE USER IS VIEWING (notes from reading all of it) ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${deep}`
-            : `=== PAGE THE USER IS VIEWING ===\nTitle: ${page.title}\nURL: ${page.url}\n\n${soft || ctx.length > cap.page || puzzle ? fitPage(puzzle ? leanBoard(page.text) : page.text, Math.max(600, cap.page - 120), wholePageTask(lastU || { content: req }) ? "" : req) : ctx}`;
-          const pageContext = includePage ? fit(body, Math.max(FLOOR.page, cap.page - linkTxt.length)) + linkTxt : linkTxt.trim();
-          const webContext = webCtx ? fit(webCtx.text, cap.web) : "";
+          const limit = Math.max(FLOOR.page, cap.page - linkTxt.length);
+          let body = "";
+          if (includePage && deep) {
+            body = head(kind === "terms" ? "" : " (notes from reading all of it)") + deep;
+            const left = limit - body.length - 40; // room to spare: the passages about the question as well, word for word
+            if (!whole && kind !== "terms" && left > 700) body += "\n\nFrom the page itself:\n" + fitPage(pageText, left, look);
+          } else if (includePage) {
+            // a follow-up on a page that was read in full for an earlier question: those notes still help
+            const notes = !soft && page.notes && page.notes.q !== req && pageText.length > limit ? "\n\nNotes from reading the whole page for an earlier question:\n" + page.notes.text.slice(0, Math.round(limit * 0.22)) : "";
+            const room = Math.max(600, limit - 140 - notes.length);
+            body = head("") + fitPage(pageText, room, whole ? "" : look) + (pageText.length > room && !whole && !puzzle ? "\n(It's a long page: these are the parts that match the question.)" : "") + notes;
+          }
+          const pageContext = includePage ? fit(body, limit + 120) + linkTxt : linkTxt.trim();
+          const webContext = webCtx ? fit(webCtx.text, cap.web) : earlierWeb ? "=== FOUND ON THE WEB FOR THE QUESTION BEFORE ===\n" + fitPage(earlierWeb, Math.min(2200, cap.web), look) : "";
           const ask = resuming ? "Continue your previous answer exactly where it stopped, without repeating it." : userText(lastU || { content: req }, true, cap.ask);
           const content =
             (pageContext ? (includePage ? "Use the web page below to respond to the user's request." + (effort() <= 1 ? " Be concise." : "") + "\n\n" : "") + pageContext + "\n\n" : "") +
             (webContext ? webContext + "\n\n" : "") +
             (transcript ? `=== CONVERSATION SO FAR ===\n${transcript}\n\n` : "") + `=== REQUEST ===\n${ask}` +
             (calc ? `\n\n(Worked out exactly in code, so use these results as they are: ${calc})` : "") +
+            (units ? `\n\n(${units}. Use these results as they are.)` : "") +
+            (workedOut ? "\n\n" + workedOut : "") +
             (scaled ? `\n\n(${scaled})` : "") +
             (gameNote ? "\n\n" + gameNote : "") +
-            (!resuming && effort() >= 2 && (pageContext || webContext) ? "\n\n(Any facts you state about the page or sources must come only from the material above: copy names and numbers exactly, and say so if something isn't covered.)" : "");
+            (transcript && !reworks ? "\n\n(Answer only this newest request, and start with the answer itself. The user has already read the conversation above: don't repeat or sum up any of it.)" : "") +
+            (!resuming && effort() >= 2 && (pageContext || webContext) ? JUDGING.test(req) ? "\n\n(Give your own view and the reasons for it. Take the facts only from the material above, and copy names and numbers exactly.)" : "\n\n(Any facts you state about the page or sources must come only from the material above: copy names and numbers exactly. If the answer isn't in it, say just that; if it is, don't add what else it leaves out.)" : "");
           return { content, transcript, ask };
         };
         let built = make();
+        const sysTokens = estTokens(system);
         for (let i = 0; i < 8; i++) {
-          const over = Math.ceil((toks(system + built.content) - LIMIT) * 3.2); // characters to lose
+          const n = estTokens(built.content), over = Math.ceil((sysTokens + n - LIMIT) * (built.content.length / Math.max(1, n))); // characters to lose
           if (over <= 0) break;
           const part = ["chat", "web", "page", "ask"].find((k) => cap[k] > FLOOR[k] && (k !== "web" || webCtx) && (k !== "chat" || built.transcript) && (k !== "page" || includePage));
           if (!part) break; // everything is at its floor: send it as it is
-          cap[part] = Math.max(FLOOR[part], cap[part] - over - 40);
+          if (docs.length && includePage && (part === "page" || part === "ask")) { // the page and the attachments give up room in step
+            const sum = cap.page + cap.ask;
+            for (const k of ["page", "ask"]) cap[k] = Math.max(FLOOR[k], Math.floor(cap[k] - ((over + 40) * cap[k]) / sum));
+          } else cap[part] = Math.max(FLOOR[part], cap[part] - over - 40);
           built = make();
         }
         return {
           system, pageBlock: "", web: false,
           // everything the answer may legitimately draw on, kept whole (not cut to the window) so the answer can be checked against it
           // (nothing to check a puzzle hint or a draft against: neither is meant to be in the page)
-          evidence: (puzzle && !webCtx) || writing ? null : ((pageOn && page.text) || deep || webCtx?.sources?.length) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, built.transcript, calc, scaled, game].join("\n"), sources: webCtx?.sources || [] } : null,
-          messages: [{ role: "user", content: built.content }],
+          // (nor with a picture attached: what it shows isn't in any text)
+          evidence: (puzzle && !webCtx) || writing || images.length ? null : ((pageOn && page.text) || deep || docs.length || webCtx?.sources?.length) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, ...docs.map((r) => r.text), built.transcript, calc, units, workedOut, scaled, game, earlierWeb].join("\n"), sources: webCtx?.sources || [] } : null,
+          messages: [{ role: "user", content: apiContent(built.content, images) }],
         };
       }
       // Only the newest message carries the page and what was found on the web. Each message used to carry its own copy of the page,
@@ -5805,7 +6957,7 @@
       const forced = !!lastU?.web; // the globe: search for this message whatever happens
       // Without the globe the internet is off, unless automatic search is turned on in the settings: then Gemini and Claude get their
       // own search tool with every message and decide for themselves when the web is needed. (Page-link requests use the page's own links.)
-      const nativeWeb = isNative() && !searchBroken.has(provider()) && !linkSearch && (forced ? !ownSearch() : autoSearch());
+      const nativeWeb = isNative() && !searchBroken.has(provider()) && !linkSearch && !webCtx && (forced ? !ownSearch() : autoSearch());
       return { system: systemPrompt() + leadNote + (forced || nativeWeb ? "" : noWebNote), pageBlock: "", messages: msgs, web: nativeWeb, forceWeb: forced, queryHint: nativeWeb ? queryHint : "" };
     }
 
@@ -5890,8 +7042,74 @@
       row.append(mini("edit", "Edit", () => editAnswer(block)));
       if (partial) row.append(mini("play", "Resume", () => resume(block)));
       row.append(mini("refresh", "Regenerate", regenerate));
+      // a reply, a draft or a rewrite goes straight into the box you're writing in. It's only typed there: sending it stays up to you.
+      if (blockEntry.get(block)?.writing && srcUrl()) {
+        const b = mini("insert", "Insert", async () => {
+          const ok = await insertText(plainOf(sansChanges(blockEntry.get(block)?.content)));
+          flashNote(ok ? "Put it in the box on the page. Check it before you send it." : "Click into the box on the page where it should go, then press Insert again.");
+        });
+        b.title = "Insert this where you were typing on the page";
+        row.append(b);
+      }
       return row;
     }
+    function insertText(text) {
+      return new Promise((resolve) => {
+        if (!mm || !text) { resolve(false); return; }
+        const done = (m) => { clearTimeout(timer); mm.removeMessageListener("dia-sidebar:inserted", done); resolve(!!m?.data?.ok); };
+        const timer = setTimeout(done, 1500);
+        mm.addMessageListener("dia-sidebar:inserted", done);
+        mm.sendAsyncMessage("dia-sidebar:insert", { text });
+      });
+    }
+    // ----- the event on this page, in your calendar app -----
+    // A calendar file made from the site's own data and opened with whatever app you use for those. The app asks before it adds anything.
+    async function addToCalendar(text) {
+      const ev = eventOf(text || (peeked?.key === srcKey() ? peeked.text : (await getPageText(src.linkedBrowser).catch(() => null))?.text));
+      if (!ev) { flashNote("Couldn't find this event's date on the page."); return null; }
+      try {
+        const path = PathUtils.join(PathUtils.tempDir, `event-${Date.now()}.ics`), f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+        await IOUtils.writeUTF8(path, eventIcs(ev, srcUrl()));
+        f.initWithPath(path);
+        f.launch();
+        setTimeout(() => IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {}), 120000);
+        flashNote("Opened in your calendar app. Check it there, then add it.");
+        return ev;
+      } catch (e) { console.warn("[dia-sidebar] couldn't open the calendar file", e); flashNote("Couldn't open your calendar app."); return null; }
+    }
+    // ----- "Compare with my other tabs" -----
+    function similarTabs(it) {
+      const re = SAME_KIND[it?.kind];
+      if (!re) return [];
+      const mine = new Set(ltokens(it.name)), here = (srcUrl() || "").split(/[?#]/)[0];
+      return webTabs().filter((t) => wsOf(t) === wsOf(src) && re.test(tabUrl(t)) && tabUrl(t).split(/[?#]/)[0] !== here)
+        .filter((t) => it.kind === "album" || ltokens(t.label).some((w) => w.length > 3 && mine.has(w))).slice(0, 4); // two products only when their names share a word ("headphones")
+    }
+    function compareSimilar(it) {
+      const tabs = similarTabs(it);
+      if (!tabs.length) { flashNote("Those tabs are closed now."); return; }
+      tabs.forEach((t) => addTab(t));
+      submit({ text: it.kind === "album" ? "Compare this album with the ones in my other tabs: how they're rated and how they differ." : "Compare this product with the ones in my other tabs. Which is better for whom?" });
+    }
+    // Apple's own server is on this Mac but its terms haven't been accepted. That has to be done by hand, once, in Terminal.
+    function fmSetup(onReady) {
+      const said = h("span", { className: "dia-note" });
+      const check = h("button", { className: "dia-btn", textContent: "Check again", onclick: async () => {
+        check.disabled = true; said.textContent = "Checking…";
+        const s = await fmState(true);
+        check.disabled = false;
+        if (s !== "ready") { said.textContent = "Not yet: Apple's terms still aren't accepted."; return; }
+        afmOkAt = 0; said.textContent = "Ready.";
+        onReady?.();
+      } });
+      return h("div", { className: "dia-cmd" },
+        h("div", { className: "dia-cmd-line" }, h("code", { textContent: "sudo fm license" }), copyBtn(() => "sudo fm license")),
+        h("div", { className: "dia-cmd-row" },
+          h("button", { className: "dia-btn", textContent: "Open Terminal", onclick: () => runTool("/usr/bin/open", ["-a", "Terminal"]).catch(() => {}) }), check, said));
+    }
+    const fmTermsNote = () => h("div", { className: "dia-note dia-fmterms" },
+      h("div", { textContent: "Apple Intelligence is built into your version of macOS, but Apple asks you to accept its terms once before other apps can use it. Run this in Terminal (it asks for your Mac's password), read the terms, and agree if you're happy with them:" }),
+      fmSetup(() => { if (!busy) regenerate(); }));
     // edit an answer in place: your edit becomes what the model sees on the next turn
     function editAnswer(block) {
       const entry = blockEntry.get(block);
@@ -5930,7 +7148,7 @@
           if (ts.length) { lines.push(`Close ${ts.length} tab${ts.length > 1 ? "s" : ""}: ${ts.slice(0, 4).map((t) => t.label).join(", ")}${ts.length > 4 ? "…" : ""}`); runs.push(() => ts.forEach((t) => gBrowser.removeTab(t))); }
         } else if (a.type === "group") {
           const ts = (a.ids || []).map(byId).filter(Boolean);
-          if (ts.length) { lines.push(`Group ${ts.length} tab${ts.length > 1 ? "s" : ""} as “${String(a.name || "Group").slice(0, 40)}”`); runs.push(() => gBrowser.addTabGroup(ts, { label: String(a.name || "Group").slice(0, 40) })); }
+          if (ts.length) { lines.push(`Group ${ts.length} tab${ts.length > 1 ? "s" : ""} as “${String(a.name || "Group").slice(0, 40)}”: ${ts.slice(0, 6).map((t) => shortName(t.label, 40)).join(", ")}${ts.length > 6 ? "…" : ""}`); runs.push(() => { const on = ts.filter((t) => t.isConnected); if (on.length) gBrowser.addTabGroup(on, { label: String(a.name || "Group").slice(0, 40), insertBefore: on[0] }); }); } // (Zen needs to be told where the group goes)
         } else if (a.type === "open") {
           const us = (a.urls || []).filter((u) => /^https?:\/\//.test(u)).slice(0, 10);
           if (us.length) { lines.push(`Open ${us.length} link${us.length > 1 ? "s" : ""}: ${us.slice(0, 3).map(hostOf).join(", ")}${us.length > 3 ? "…" : ""}`); runs.push(() => us.forEach(openLink)); }
@@ -6122,7 +7340,9 @@
           let st = null;
           const r = await ensureAfm(() => { st = flow.begin("Starting Apple Intelligence", { kind: "misc", done: "Started Apple Intelligence" }); });
           if (r === "started") st?.done(); else st?.drop();
-          if (r === "missing") block.insertBefore(h("div", { className: "dia-note", textContent: "AFM Server isn't running and couldn't be started. Install it from github.com/Techopolis/afm-server/releases, or open it yourself." }), answerEl);
+          if (signal.aborted) throw Object.assign(new Error("Aborted"), { name: "AbortError" });
+          if (r === "terms") { block.querySelector(".dia-fmterms")?.remove(); block.insertBefore(fmTermsNote(), answerEl); throw Object.assign(new Error("Apple's terms aren't accepted yet"), { setup: true }); } // nothing to send it to yet
+          if (r === "missing") block.insertBefore(h("div", { className: "dia-note", textContent: "Apple Intelligence couldn't be started. On macOS 27 it's built in: run “sudo fm license” in Terminal once. On macOS 26, install AFM Server from github.com/Techopolis/afm-server/releases." }), answerEl);
           if (signal.aborted) throw Object.assign(new Error("Aborted"), { name: "AbortError" });
         }
         if (!llmReady()) {
@@ -6148,7 +7368,7 @@
               const fresh = await getPageText(src.linkedBrowser);
               if (signal.aborted) throw Object.assign(new Error("Aborted"), { name: "AbortError" });
               if (fresh?.text) {
-                page.text = fresh.text.slice(0, MAX_CHARS * 2);
+                page.text = fresh.text.slice(0, PAGE_MAX);
                 page.ctx = {};
                 logPageRead({ ...page }, "follow-up");
                 if (fresh.links) page.links = fresh.links;
@@ -6168,11 +7388,64 @@
           const kind = pageKind(searchPage), puzzle = kind === "puzzle", writing = isWriting(lastU), noCheck = writing || isExplaining(lastU);
           // Pages where an ordinary question is answered from the page itself, and its links (menus, other products, other emails, the
           // puzzle's own articles) don't help: no extra model call to look through them. Links are still opened when you ask for them.
-          const fromPage = puzzle || writing || ["mail", "video", "pdf", "recipe", "product", "job"].includes(kind);
+          const fromPage = puzzle || writing || ["mail", "video", "pdf", "recipe", "product", "job", "album", "terms", "pr", "gdoc", "gsheet"].includes(kind);
+          const onApple = provider() === "apple", pageOn = !!(page && !page.none && searchPage && (lastU === firstU || (lastU?.refs || []).some((r) => r.pageSource)));
           // An NYT game: answers and checks come from the NYT's own puzzle data, written in code (direct), and a hint is one safe fact
           // from it for the model to put into words. Without that data, a puzzle answer with the globe off would only be a guess.
-          let direct = "";
-          puzzleFacts = "";
+          let preface = "", verdict = null; // comparing: the table shown above the answer, and the request for the verdict under it
+          let direct = "", handled = false; // handled: this answer is already written (a translation in parts, a tab proposal)
+          puzzleFacts = tableNote = compareNote = ""; webDown = false;
+          // "Add this to my calendar" on an event's page
+          if (!prior && kind === "event" && /\b(?:add|put|save)\b.{0,30}\bcalendar\b/i.test(askText)) {
+            const ev = await addToCalendar(page.text);
+            direct = ev ? `I've opened **${ev.name}** in your calendar app${dataLine(page.text, "Starts") ? ` (${dataLine(page.text, "Starts")}${ev.where ? ", " + shortName(ev.where, 60) : ""})` : ""}. Check it there and add it if it looks right.` : "I couldn't open this event in a calendar app.";
+          }
+          // "@Tabs" on the on-device model: it says which tabs belong together, and code writes the proposal
+          if (!prior && lastU?.manage && onApple) {
+            const ts = flow.begin("Looking through your tabs", { kind: "plan", dots: true, done: `Looked through ${tabSnap.length} tabs` });
+            const r = await tidyTabs(lastU.content, signal);
+            ts.done();
+            direct = r.say;
+            if (r.actions.length) direct += "\n\n```tabs\n" + JSON.stringify({ actions: r.actions }) + "\n```";
+          }
+          // Translating and proofreading on the on-device model: in parts, in order, as they're written
+          const job = onApple && !lastU?.manage ? partsJob(lastU, pageOn ? page : null, convo, translating) : null;
+          if (job?.over) direct = job.kind === "translate" ? "That was all of it: the whole text is translated." : "That was all of it: the whole text is checked.";
+          else if (job) {
+            const proof = job.kind === "proofread", listOnly = proof && job.page; // (a whole document: only its mistakes, not the document over again)
+            const parts = job.text.length <= 1900 ? [job.text] : splitForReading(job.text, 1900), most = [6, 12, 20, 40][effort() - 1], what = job.page ? "the page" : "it";
+            const from = (job.more || prior) && job.store.partly?.kind === job.kind && job.store.partly.lang === job.lang ? job.store.partly.next : 0, todo = parts.slice(from, from + most), changes = [];
+            const ts = flow.begin(proof ? `Proofreading ${what}` : `Translating ${what} into ${job.lang}`, { kind: "refine", done: proof ? "Proofread it" : job.page ? `Translated the page into ${job.lang}` : "Translated it" });
+            handled = true;
+            translating = { ...job, of: lastU };
+            if (acc && !/\n\s*$/.test(acc)) acc += "\n\n";
+            for (const [i, part] of todo.entries()) {
+              if (listOnly && todo.length > 1) ts.set(`Proofreading the page (${i + 1}/${todo.length})`);
+              let out = "", seen = false;
+              const at = acc.length, req = { system: proof ? PROOF_SYSTEM : translateSystem(job.lang), pageBlock: "", messages: [{ role: "user", content: part }], web: false, quick: true };
+              try {
+                for await (const ev of streamLLM(req, signal)) {
+                  if (ev.t !== "text") continue;
+                  out += ev.d;
+                  if (out.length > Math.max(1200, part.length * 3)) break;
+                  if (!listOnly && (seen ||= out.length > 160)) { acc = acc.slice(0, at) + out.trimStart(); schedule(); } // (a refusal is short: it's looked at before anything is shown)
+                }
+                if (!out.trim()) out = await askOnce(req.system, part, signal, true, Math.max(1200, part.length * 3));
+              } catch (e) { if (signal.aborted) throw e; if (e instanceof TypeError) { afmOkAt = 0; if (!i || !/^(?:ok|started)$/.test(await ensureAfm())) throw e; } } // (the model server has gone: the parts done so far stay, and "carry on" picks up from there)
+              out = out.trim();
+              const ok = out && !isRefusal(out);
+              if (proof && ok) changes.push(...wordChanges(part, out));
+              if (!listOnly) { acc = acc.slice(0, at) + (ok ? out : `*(This part couldn't be ${proof ? "checked" : "translated"}, so here it is as it was.)*\n\n${part}`) + "\n\n"; schedule(); }
+              job.store.partly = { kind: job.kind, lang: job.lang, next: from + i + 1, of: parts.length };
+            }
+            ts.done();
+            if (proof) {
+              const real = changes.filter(([a, b]) => !listOnly || (a.split(" ").length <= 8 && b.split(" ").length <= 10)), line = ([a, b]) => `- ${a ? "“" + a + "”" : "(nothing)"} → ${b ? "“" + b + "”" : "(left out)"}`;
+              acc += real.length ? `${listOnly ? `I found ${real.length} thing${real.length === 1 ? "" : "s"} to correct:` : "**Changes**"}\n\n${real.slice(0, 40).map(line).join("\n")}${real.length > 40 ? `\n- and ${real.length - 40} more` : ""}\n\n` : "I didn't find anything to correct.\n\n";
+              schedule();
+            }
+            if (from + todo.length < parts.length) acc += `---\n\nThat's the first ${Math.round(((from + todo.length) / parts.length) * 100)}%${job.page ? " of the page" : ""}. Say “carry on” for the next part.`;
+          }
           if (puzzle && !prior && !writing && whichGame(searchPage)?.id) {
             const askAll = [...new Set([lastU?.label, lastU?.content].filter(Boolean))].join(" ");
             const want = gameAsk(askAll);
@@ -6198,6 +7471,37 @@
           const linkSearch = intent.wants;
           // (on a puzzle without the globe, the page's links are only opened when you ask for them outright)
           const skipRouter = !linkSearch && !canWeb && (fromPage || askText.trim().length < 6 || ABOUT_PAGE.test(askText));
+          // "Research this album" with the web on: several searches at once (the reviews, the scores, the story behind it), then one page
+          // per publication, so the answer weighs Pitchfork against the others instead of resting on whatever one search turned up.
+          const album = !prior && canWeb && !direct && !handled && RESEARCH_ASK.test(askText) ? albumOf(searchPage) : null;
+          const researchAlbum = async () => {
+            const who = `${album.artist} ${album.album}`.trim(), cap = onApple ? 900 : 4500, n = onApple ? 5 : 8;
+            const s1 = flow.begin(`Looking for what's been written about “${album.album}”`, { kind: "search", ico: "globe", pill: "Searching the web", done: `Searched for “${album.album}” in four ways` });
+            const found = await albumSearch(album, signal).catch((e) => { if (signal.aborted) throw e; return { results: [], failed: e.message }; });
+            const results = found.results.filter((r) => hostOf(r.url) !== hostOf(searchPage.url)); // the page you're on is already here
+            if (found.failed) { // the search engines didn't answer: say so once, and answer from the page instead of trying the same thing again
+              s1.drop(); webDown = true;
+              block.insertBefore(h("div", { className: "dia-note", textContent: "Couldn't search the web: " + found.failed }), answerEl);
+              return true;
+            }
+            if (results.length < 2) { s1.drop(); return false; }
+            s1.done();
+            const s2 = flow.begin("Reading the reviews", { kind: "read", ico: "globe", pill: "Reading the reviews" });
+            const chips = results.slice(0, n).map((r) => s2.chip({ url: r.url, label: hostOf(r.url) || r.title }));
+            await readSources(results, signal, cap, `${who} album review score rating critics recorded produced influences`, chips, { first: n, keep: 40000 });
+            const used = results.filter((r) => r.evidence).slice(0, n);
+            if (!used.length) { s2.drop(); return false; }
+            let report = "";
+            if (onApple && REPORT_ASK.test(askText)) { s2.set(`Comparing ${used.length} sources`); report = await albumReport(album, used, searchPage, signal).catch((e) => { if (signal.aborted) throw e; console.warn("[dia-sidebar] album report", e); return ""; }); }
+            if (onApple && !report && effort() >= 2) await noteSources(used, `What this says about the album ${who}: the verdict and score, what it sounds like, what's good or bad about it, and how it was made`, signal, s2);
+            s2.done(`Read ${used.length} sources`);
+            const found4 = webBlock(`reviews and background of ${who}`, used, cap);
+            webCtx = { bare: found4, text: found4 + "\n\nSay what critics agree on and where they differ, naming the publication for each view, then what is known about how the album was made. Give each score with its own scale and never average or convert them." , sources: sourceTexts(used), many: onApple, album: true };
+            searchInfo = { query: found.queries.slice(0, 2).join(" · "), sources: used.map((r) => ({ title: r.title, url: r.url, snippet: previewLine(r) })) };
+            cites = searchInfo.sources;
+            if (report) { direct = report; webCtx.full = used.map((r, i) => `From ${pressName(r.url)} (${r.title}):\n${(r.whole || r.evidence || r.text || "").slice(0, 5000)}`).join("\n\n"); }
+            return true;
+          };
           const runFallback = async () => {
             if (skipRouter) return;
             const apple = provider() === "apple";
@@ -6320,11 +7624,39 @@
             } catch (e) {
               if (signal.aborted) throw e;
               flow.active?.fail?.();
+              webDown = true;
               block.insertBefore(h("div", { className: "dia-note", textContent: "Couldn't search the web: " + e.message }), answerEl);
             }
           };
+          // (working out the figures below may settle the answer by itself: then direct is set there)
+          const working = !direct && !handled && !prior, question = lastU?.content || pref("prompt", DEFAULT_PROMPT);
+          const others = working ? attachedTo(lastU).filter(hasText) : [];
+          if (working && !puzzle) {
+            // sums and averages from a table on the page or in an attached sheet, done in code
+            const before = [...convo].slice(0, convo.lastIndexOf(lastU)).reverse().find((m) => m.role === "user");
+            let sums = null;
+            if (!writing) for (const t of [pageOn ? page.text : "", ...others.map((r) => r.text)]) if (t && (sums = await tableFacts(askText, t, signal, before?.label || before?.content || ""))) break;
+            if (sums) { tableNote = sums.fact; if (onApple && !canWeb && sums.say) direct = sums.say; }
+            // a recipe converted or scaled, when that's all that was asked
+            if (onApple && pageOn && kind === "recipe" && !direct) direct = recipeDone(question, page.text);
+            // products, albums, jobs… side by side: a table from each site's own data comes first, then what to make of it
+            if (others.length && COMPARE_ASK.test(askText)) {
+              const all = [...(pageOn ? [page] : []), ...others.map((r) => ({ title: r.label, text: r.text }))], cmp = compareTable(all);
+              if (cmp && onApple && !canWeb && !direct) direct = pickOne(askText, cmp); // "which one is lightest?"
+              if (cmp && !direct) {
+                // shown once; after that ("which one is lightest?") the facts are enough
+                const again = convo.some((m) => m.role === "assistant" && m.content.includes(cmp.table)) && !/\b(?:compare|comparison|table|side by side)\b/i.test(askText);
+                const wins = cmp.best.length ? "\n\n" + cmp.best.map((b) => b.replace(/^([^:]+): /, "**$1:** ")).join(" · ") : "";
+                compareNote = cmp.table + (cmp.best.length ? `\n${cmp.best.join(". ")}.` : "");
+                if (!again) preface = cmp.table + wins + "\n\n";
+                if (!again && onApple && /\bcompare|comparison|\bvs\.?\b|versus|which (?:one |is |of )|better|best\b/i.test(askText)) verdict = { system: VERDICT_SYSTEM + (pref("language", "").trim() ? ` Write in ${pref("language", "").trim()}.` : ""), pageBlock: "", web: false,
+                  messages: [{ role: "user", content: `The table:\n${cmp.table}\n\n${cmp.best.length ? "Worked out exactly: " + cmp.best.join(". ") + ".\n\n" : ""}${all.slice(0, 5).map((p, i) => `From the page about ${cmp.names[i] || p.title}:\n${fitPage(bodyText(p.text), Math.floor(4200 / Math.min(5, all.length)), "reviews reviewers say good bad comfortable sound quality best weak strong")}`).join("\n\n")}\n\nThe user asks: ${question.slice(0, 300)}` }],
+                  evidence: { base: all.map((p) => p.text).join("\n"), sources: [] } };
+              }
+            }
+          }
           // the globe (web + links) or, without it, the links on the loaded page; the built-in search tool of Gemini/Claude only ever runs with the globe
-          const wantsSearch = !prior && !direct && !/^The hint to give/.test(puzzleFacts) && (canWeb || linkSearch || (!lastU?.fromSkill && !!searchPage?.links?.length));
+          const wantsSearch = !prior && !direct && !handled && !(album && await researchAlbum()) && !/^The hint to give/.test(puzzleFacts) && (canWeb || linkSearch || (!lastU?.fromSkill && !!searchPage?.links?.length));
           // (on a Notion page every model may go on to its subpages: Gemini and Claude can't open a Notion page themselves)
           if (wantsSearch && (linkSearch || !isNative() || (kind === "notion" && !canWeb) || (canWeb && (ownSearch() || searchBroken.has(provider()))))) await runFallback();
           // Gemini/Claude run their own search tool, so first write the query from the whole conversation and hand it over
@@ -6340,15 +7672,37 @@
           // notes that matter to the question (three at a time), and the answer is written from the notes, instead of from whichever
           // passages fit. High and Max always do it for a long page; Medium when the page is well over what fits (four parts at most);
           // and any effort does it after AFM Server gave up on a request that held the page itself.
+          // A follow-up gets the passages about it plus the notes kept from the first read; High and Max also read the parts about it again.
           let deep = null;
-          const canDeep = () => provider() === "apple" && !prior && lastU?.pageContext !== false && page && !page.none && !puzzle && !writing && page.text.length > chunkSize() * 1.3;
-          const readInParts = async () => {
-            const ds = flow.begin("Reading the whole page in parts", { kind: "read", done: "Read the whole page" });
-            try { deep = (await deepRead(lastU?.content || pref("prompt", DEFAULT_PROMPT), page.text, signal, (i, n) => ds.set(`Reading the page in parts (${i}/${n})`))) || null; }
+          const toRead = pageOn && page.text ? (kind === "album" ? voiceOf(page.text, question) : page.text) : "";
+          const canDeep = () => onApple && working && !direct && pageOn && lastU?.pageContext !== false && !puzzle && !writing && toRead.length > chunkSize() * 1.3;
+          const readInParts = async (most) => {
+            const ds = flow.begin("Reading the whole page in parts", { kind: "read", done: most ? "Read the parts about it" : "Read the whole page" });
+            try { deep = (await deepRead(most ? focusOf(lastU) : question, toRead, signal, (i, n) => ds.set(`Reading the page in parts (${i}/${n})`), most)) || null; }
             catch (e) { if (signal.aborted) throw e; deep = null; }
+            if (deep && !most) page.notes = { q: question, text: deep };
             ds.done();
           };
-          if (canDeep() && lastU === firstU && (effort() >= 3 || (effort() === 2 && page.text.length > chunkSize() * 2.2))) await readInParts();
+          // fine print: the clauses that matter, found in the whole document by code
+          if (canDeep() && kind === "terms" && (wholePageTask(lastU) || FINE_ASK.test(askText))) deep = finePrint(page.text) || null;
+          if (canDeep() && !deep && !others.length) {
+            if (lastU === firstU) { if (effort() >= 3 || (effort() === 2 && toRead.length > chunkSize() * 2.2)) await readInParts(); }
+            else if (effort() >= 3) await readInParts(4);
+          }
+          // Tabs and files too long for their share of the room are read in full first (Medium and up), so nothing depends on a lucky cut
+          if (onApple && !direct && effort() >= 2 && others.length && !writing && !(compareNote && effort() < 3)) {
+            const fair = 8000 / (others.length + (pageOn ? 1 : 0)), long = others.filter((r) => r.text.length > Math.max(2600, fair * 1.5) && r.notes?.q !== question);
+            if (long.length) {
+              const ns = flow.begin(long.length === 1 ? `Reading “${shortName(long[0].label, 36)}”` : `Reading ${long.length} attachments`, { kind: "read", ico: "clip", done: long.length === 1 ? "Read the attachment" : `Read ${long.length} attachments` });
+              for (const r of long) {
+                const text = effort() >= 3 ? await deepRead(question, r.text, signal, null, effort() >= 4 ? 5 : 3)
+                  : await askOnce(NOTES_SYSTEM, `Request: ${question.slice(0, 300)}\n\nExcerpt from “${r.label}”:\n${fitPage(r.text, 6000, wholePageTask(lastU) ? "" : focusOf(lastU))}`, signal, true, 1000).catch((e) => { if (signal.aborted) throw e; return ""; });
+                if (text.trim() && !/^\s*NONE\b/i.test(text)) r.notes = { q: question, text: text.replace(/\s+/g, " ").trim().slice(0, 900) };
+              }
+              ns.done();
+            }
+          }
+          if (preface) { acc += preface; schedule(); } // the table first, then what the model makes of it
           const setStatus = (t) => flow.begin(t, { kind: "refine", done: /^Draft/.test(t) ? "Drafted an answer" : /^Correct/.test(t) ? "Corrected the answer" : "Checked the facts" });
           let evidenceNow = null; // what this answer can be checked against (small model only)
           let soft = false, plain = false, tight = false; // retries: after a safety refusal (leaner request), after a tool call instead of text, after AFM Server gave up (shorter request)
@@ -6362,14 +7716,16 @@
           };
           if (direct) { // known exactly: revealed a line at a time, with no model involved
             for (const line of direct.split(/(?<=\n)/)) {
+              if (line.startsWith("```tabs")) { acc += direct.slice(direct.indexOf("```tabs")); break; } // becomes the Apply card, never shown as text
               if (signal.aborted) throw Object.assign(new Error("Aborted"), { name: "AbortError" });
               acc += line; schedule(); await sleep(22);
             }
           }
-          for (let attempt = 0; !direct; attempt++) {
+          let revived = false;
+          for (let attempt = 0; !direct && !handled; attempt++) {
             const at = acc.length; // where this attempt's text starts
             try {
-              let reqNow = buildRequest(!!prior, webCtx, deep, lead, queryHint, soft, tight);
+              let reqNow = verdict && !soft && !tight && !webCtx ? verdict : buildRequest(!!prior, webCtx, deep, lead, queryHint, soft, tight);
               if (plain) reqNow = { ...reqNow, messages: reqNow.messages.map((m, i, all) => i === all.length - 1 && typeof m.content === "string" ? { ...m, content: m.content + PLAIN_TEXT_NUDGE } : m) };
               evidenceNow = reqNow.evidence || null;
               if (reqNow.web && reqNow.forceWeb) flow.begin("Searching the web", { kind: "search", ico: "globe", done: "Searched the web" });
@@ -6419,10 +7775,10 @@
                 // High and Max: what you just watched stream is the draft; check it, and replace it only if something was wrong
                 // (not when there's nothing to check against, nor for writing and explaining: a draft, an analogy or a flashcard isn't
                 // meant to be in the page, and the checker used to strip them out)
-                if (effort() >= 3 && said && !isRefusal(said) && reqNow.evidence && !noCheck) {
+                if (effort() >= 3 && said && !isRefusal(said) && reqNow.evidence && reqNow !== verdict && !noCheck) {
                   clearTimeout(paintTimer); paintTimer = null;
                   if (acc.length > shown) paint();
-                  const fixed = await checkAndFix(reqNow, said, signal, setStatus, effort() >= 4 ? 2 : 1);
+                  const fixed = await checkAndFix(reqNow, said, signal, setStatus, effort() >= 4 ? 2 : 1, JUDGING.test(askText));
                   if (flow.active?.state === "active") flow.active.done();
                   if (fixed && fixed !== said) { acc = acc.slice(0, at) + fixed; renderMd(answerEl, view(acc.slice(segStart)), seek, Infinity, cites); shown = acc.length; }
                 }
@@ -6434,9 +7790,11 @@
               // automatic search was refused (plan, region, model): answer without it, and don't offer that tool again
               if (e.webUnavailable && attempt === 0 && !acc && !prior) { searchBroken.add(provider()); continue; }
               if (provider() === "apple" && !soft && !signal.aborted && e.name !== "AbortError" && isGuardrailError(e)) { unsay(at); soft = true; continue; }
+              // the local server went away since it was last checked (it was quit, or the Mac slept): start it again and ask once more
+              if (provider() === "apple" && e instanceof TypeError && !revived && !signal.aborted) { revived = true; afmOkAt = 0; unsay(at); if (/^(?:ok|started)$/.test(await ensureAfm())) continue; }
               if (e.afmStandIn && !tight && !signal.aborted) { // AFM Server gave up: once more, shorter, and from notes on the page if it's long
                 unsay(at); tight = true;
-                if (!deep && canDeep()) await readInParts();
+                if (!deep && canDeep()) await readInParts(lastU === firstU ? undefined : 4);
                 continue;
               }
               throw e;
@@ -6464,7 +7822,8 @@
         } else {
           failed = true;
           const unreachable = e instanceof TypeError;
-          block.append(h("p", { className: "dia-error", textContent: unreachable ? `Couldn't reach ${activeModel().name} at ${baseUrl()}. Is it running?` : `Couldn't answer: ${userFacingError(e)}` }));
+          if (unreachable && provider() === "apple") afmOkAt = 0; // check it again next time instead of trusting the last check
+          if (!e.setup) block.append(h("p", { className: "dia-error", textContent: unreachable ? `Couldn't reach ${activeModel().name} at ${baseUrl()}. Is it running?` : `Couldn't answer: ${userFacingError(e)}` }));
           const lastU = [...convo].reverse().find((m) => m.role === "user");
           const errRow = h("div", { className: "dia-actions" },
             h("button", { className: "dia-mini", textContent: "Retry", onclick: () => { if (busy) return; block.remove(); generate(); } }));
@@ -6473,7 +7832,7 @@
               h("button", { className: "dia-mini", textContent: "Choose another model", onclick: () => openModels() }),
               h("button", { className: "dia-mini", textContent: "Check Gemini limits", onclick: () => openLink("https://aistudio.google.com/rate-limit?timeRange=last-28-days") }));
           }
-          if (lastU?.refs?.length) errRow.append(h("button", { className: "dia-mini", textContent: "Retry without attachments", onclick: () => {
+          if (lastU?.refs?.length && !e.setup) errRow.append(h("button", { className: "dia-mini", textContent: "Retry without attachments", onclick: () => {
             if (busy) return; lastU.refs = []; block.remove(); generate(); } }));
           block.append(errRow);
           if (unreachable && !acc && page?.text && convo.length === 1) {
@@ -6489,12 +7848,17 @@
       if (acc && !failed) {
         let entry = prior;
         if (prior) { prior.content = acc; prior.partial = stopped; }
-        else { entry = { role: "assistant", content: acc, partial: stopped }; convo.push(entry); }
+        else {
+          entry = { role: "assistant", content: acc, partial: stopped };
+          const u = [...convo].reverse().find((m) => m.role === "user");
+          if ((isWriting(u) || u?.formats?.includes("email")) && !partsJob(u, page, convo)?.page) entry.writing = true; // gets an Insert button
+          convo.push(entry);
+        }
         const sources = searchInfo ? searchInfo.sources : [...srcMap.values()];
         const queries = searchInfo ? [searchInfo.query] : [...qset];
         if (sources.length) { entry.sources = sources; entry.numbered = !!searchInfo; }
         if (queries.length) entry.queries = queries;
-        if (webCtx) entry.webText = webCtx.text; // kept in memory so Resume doesn't search again
+        if (webCtx) entry.webText = (webCtx.full || webCtx.bare || webCtx.text).slice(0, 24000); // kept in memory so Resume doesn't search again, and for questions about what was found
         blockEntry.set(block, entry);
       }
       block.classList.remove("dia-streaming");
@@ -6584,7 +7948,7 @@
         return;
       }
       if (closed || my !== gen) { flow.end("stopped"); if (!closed) page = null; return; }
-      page.text = page.text.slice(0, MAX_CHARS * 2);
+      page.text = page.text.slice(0, PAGE_MAX);
       logPageRead(page, "first message");
       ctrl = new AbortController();
       try { page.context = pageCtx(); } catch (e) { page.context = page.text.slice(0, chunkSize()); }
@@ -6612,7 +7976,7 @@
         label = label || (q ? `${sk.name}: ${q}` : sk.name);
         q = q ? `${base}\n\nUser's additional input: ${q}` : base;
       } else if (!q) q = "Explain this.";
-      return { q, label: label || q, raw: opts.text !== undefined ? "" : input.value.trim(), skill: sk, fromSkill: !!sk || !!opts.label, refs, formats, manage, web: webOn, usePage: usePage && !!srcUrl() };
+      return { q, label: label || q, raw: opts.text !== undefined ? "" : input.value.trim(), skill: sk, fromSkill: !!sk || !!opts.label, refs, formats, manage, web: webOn || !!opts.web, usePage: usePage && !!srcUrl() };
     }
     function submit(opts = {}) {
       if (activeModel().noModel) { if (!sheetEl) openOnboarding("pick"); return; } // nothing to chat with yet: set one up first
@@ -6625,6 +7989,11 @@
         const t = input.value.trim().toLowerCase();
         const m = t && skillsFor(isVid()).find((s) => s.name.toLowerCase() === t);
         if (m) { skill = m; input.value = ""; }
+      }
+      // "compare this with my other tabs": the ones that are the same kind of page come along
+      if (opts.text === undefined && !opts.near && !tabRefs().length && /\b(?:my|the) other (?:open )?tabs?\b/i.test(input.value)) {
+        const near = similarTabs(whatIsThis(page && !page.none ? { url: page.url, title: page.title, text: page.text } : pageNow()));
+        if (near.length) { near.forEach((t) => addTab(t)); submit({ ...opts, near: true }); return; }
       }
       const snap = snapshot(opts);
       if (!snap) return;
@@ -6811,29 +8180,71 @@
     }
 
     // ----- conversation lifecycle -----
-    // An empty chat has no greeting. Skills live behind / and the header menu.
-    // An empty chat shows a few things to ask, picked for the page: summaries on articles, key moments on videos, a hint on a game.
-    const GAME_URL = /(?:nytimes\.com\/(?:games|crosswords|puzzles)\/)|\b(?:wordle|connections|spelling-?bee|strands|crossword|sudoku|letter-?boxed|quordle|nerdle|worldle|framed|minesweeper|chess)\b/i;
+    // An empty chat greets you by what's on the page ("Stuck on the Midi?", "Making Creamy Lemon Pasta?", "Reviewing pull request #42?")
+    // with a few things to ask about it. What the page is comes from its address and title at once, and from the site's own data once the
+    // page has been looked at (peekPage): that happens on this computer, with no model and nothing sent anywhere.
+    let peeked = null, peekFor = "", emptyLabel = "";
+    const pageNow = () => {
+      const url = srcUrl();
+      return url ? { url, title: src.label || "", text: peeked?.key === srcKey() ? peeked.text : "", pdf: isPdfTab(src.linkedBrowser, url) } : null;
+    };
+    function peekPage(kind) {
+      const key = srcKey();
+      // only where the page itself has to be read to know more than its address says
+      if (!key || peekFor === key || started || userHidden || /^(?:video|puzzle|mail|inbox|gdoc|gsheet|gslides|pr|issue|repo|ghfile|notion|wiki|pdf|thread)$/.test(kind)) return;
+      peekFor = key;
+      let waits = 0, looks = 0;
+      const here = () => !closed && !started && srcKey() === key;
+      const look = async () => {
+        if (!here()) return;
+        let loading = false;
+        try { loading = !!src.linkedBrowser?.webProgress?.isLoadingDocument; } catch {}
+        if (loading && ++waits < 30) { setTimeout(look, 350); return; }
+        const url = srcUrl(), d = await readDomPage(src.linkedBrowser, url).catch(() => null);
+        if (!here()) return;
+        if (d?.text) {
+          peeked = { key, text: d.text };
+          if (linkCache.key !== url) linkCache = { key: url, links: d.links || [], pending: false };
+          renderEmpty();
+        }
+        if (++looks < 2 && !whatIsThis(pageNow()).kind) setTimeout(look, 2500); // some sites fill in their facts late
+      };
+      setTimeout(look, 120);
+    }
     function renderEmpty() {
       if (!logEl || started || logEl.querySelector(".dia-msg")) return;
-      logEl.querySelector(".dia-empty")?.remove();
-      const url = srcUrl();
-      if (!url) return;
-      const vid = isVid(), game = !vid && (GAME_URL.test(url) || isPuzzleUrl(url));
+      const old = logEl.querySelector(".dia-empty"), now = pageNow();
+      if (!now) { old?.remove(); return; }
+      emptyLabel = now.title;
+      const it = whatIsThis(now), vid = it.kind === "video", game = it.kind === "puzzle";
+      const ev = it.kind === "event" ? eventOf(now.text) : null, evDay = ev && (ev.start.day || ev.start.at.slice(0, 8));
+      const g = greetingFor(it, { metric: it.kind === "recipe" && inMetric(now.text), critic: it.kind === "album" && !!dataLine(now.text || "", "Pitchfork's critic"), similar: similarTabs(it).length, event: !!ev && evDay >= isoDay(new Date()).replace(/-/g, "") }); // (no calendar button for something that's over)
       const sk = (id, list = SKILLS) => list.find((x) => x.id === id);
-      const items = vid ? [sk("yt-summarize", YT_SKILLS), sk("yt-moments", YT_SKILLS), sk("yt-tldr", YT_SKILLS)].map((x) => ({ label: x.name, run: () => runSkill(x) }))
+      const runItem = (x) => {
+        usePage = true; // it's a question about the page, so the page goes with it even if you don't attach pages by default
+        if (x.skill) runSkill(sk(x.skill));
+        else if (x.act === "calendar") addToCalendar();
+        else if (x.act === "compare") compareSimilar(it);
+        else submit(x.ask ? { text: x.text, web: x.web } : { text: x.text, label: x.label });
+      };
+      const items = g.items ? g.items.map((x) => ({ label: x.skill ? sk(x.skill).name : x.label, ico: x.web ? "globe" : x.act === "calendar" ? "calendar" : x.act === "compare" ? "tabs" : "spark", tip: x.web ? "Searches the web for this question" : x.text || "", run: () => runItem(x) }))
+        : vid ? [sk("yt-summarize", YT_SKILLS), sk("yt-moments", YT_SKILLS), sk("yt-tldr", YT_SKILLS)].map((x) => ({ label: x.name, run: () => runSkill(x) }))
         : game ? [
           { label: "Give me a hint", run: () => submit({ text: "Give me a hint for this puzzle, without telling me the answer.", label: "Give me a hint" }) },
           { label: "How am I doing?", run: () => submit({ text: "Look at the board and tell me how I'm doing on this puzzle so far, without giving away the answer.", label: "How am I doing?" }) },
           { label: "Explain the rules", run: () => submit({ text: "Explain the rules of this game briefly.", label: "Explain the rules" }) },
-        ]
-        : [sk("summarize"), sk("takeaways"), sk("simple")].map((x) => ({ label: x.name, run: () => runSkill(x) }));
+        ] : [];
       for (const c of store.skills().slice(0, 2)) items.push({ label: c.name, run: () => runSkill({ ...c, custom: true }) });
-      const title = vid ? "Ask about this video" : game ? `Stuck on ${whichGame({ url })?.short || "the puzzle"}?` : "Ask about this page";
-      logEl.append(h("div", { className: "dia-empty" },
-        h("div", { className: "dia-empty-title", textContent: title }),
-        h("div", { className: "dia-suggest" }, ...items.map((it, i) =>
-          h("button", { className: "dia-sugg", type: "button", style: `animation-delay: ${90 + i * 55}ms`, onclick: () => { if (!busy) it.run(); } }, icon("spark"), h("span", { textContent: it.label }))))));
+      const sig = JSON.stringify([g.title, items.map((x) => x.label)]);
+      if (old?._sig !== sig) { // the same greeting isn't drawn (and animated) again
+        const el = h("div", { className: "dia-empty" },
+          h("div", { className: "dia-empty-title", textContent: g.title }),
+          h("div", { className: "dia-suggest" }, ...items.map((x, i) =>
+            h("button", { className: "dia-sugg", type: "button", title: x.tip || "", style: `animation-delay: ${90 + i * 55}ms`, onclick: () => { if (!busy) x.run(); } }, icon(x.ico || "spark"), h("span", { textContent: x.label })))));
+        el._sig = sig;
+        if (old) old.replaceWith(el); else logEl.append(el);
+      }
+      peekPage(it.kind);
     }
 
     // The header buttons open small dropdowns: the layout button (History, Skills) and the model picker (models + the
@@ -6897,6 +8308,8 @@
       const cur = activeModel();
       showHMenu("models", ".dia-modelbtn", "dia-mmenu",
         ...allModels().map((m) => menuChoice(m.id === cur.id ? "check" : null, m.name, modelSub(m), () => pickModel(m), m.id === cur.id)),
+        // macOS 27 has its own server, and only its terms stand between you and using it
+        ...(cur.builtin && fmStateWas === "terms" ? [menuChoice("spark", "Use it without AFM Server…", "One command in Terminal, once", () => openOnboarding("apple"))] : []),
         h("div", { className: "dia-menu-rule" }),
         effortControl(),
         h("div", { className: "dia-menu-rule" }),
@@ -7135,22 +8548,35 @@
         ...added(),
         nav(ghost("Add another", () => pickStep()), btn("Continue", () => prefsStep(), true)));
 
-      afmStep = () => { // only reachable on a Mac
+      afmStep = async () => { // only reachable on a Mac
+        const fm = pref("appleengine", "auto") === "afm" ? "none" : await fmState(true);
+        const use = nav(ghost("Back", () => pickStep()), btn("Use Apple Intelligence", () => { setPref("activemodel", "apple"); refreshModel(); afmOkAt = 0; ensureAfm(); prefsStep(); }, true));
+        if (fm === "ready") { // macOS 27 with Apple's terms accepted: nothing to set up
+          show(1, ptile("apple"), hero("Apple Intelligence"),
+            sub("It's built into this Mac and ready to use. There's nothing to install, and nothing leaves your computer."), use);
+          return;
+        }
+        if (fm === "terms") {
+          show(1, ptile("apple"), hero("One step for Apple Intelligence"),
+            sub("It's built into this Mac, with nothing to install. Apple asks you to accept its terms once first: run this in Terminal (it asks for your Mac's password), read them, and agree if you're happy with them."),
+            fmSetup(() => afmStep()),
+            h("div", { className: "dia-note dia-onb-added", textContent: "Already using AFM Server? That keeps working until then." }), use);
+          return;
+        }
         const st = h("div", { className: "dia-onb-status" }, h("i"), h("span", { textContent: "Not checked yet" }));
         st.dataset.kind = "idle";
         const setSt = (kind, text) => { st.dataset.kind = kind; st.lastChild.textContent = text; };
         const test = btn("Test connection", async () => {
           test.disabled = true; setSt("busy", "Checking…");
-          const b = builtinModel();
+          const b = afmModel();
           try { await httpGet(b.base + "/models", b.key ? { authorization: `Bearer ${b.key}`, "x-api-key": b.key } : {}); setSt("ok", "Connected. AFM Server is running."); }
           catch (e) { if (e instanceof TypeError || /timed out/i.test(String(e.message))) setSt("bad", "Couldn't reach AFM Server. Open it, then test again."); else setSt("ok", "AFM Server answered, so it's running."); }
           test.disabled = false;
         });
         show(1, ptile("apple"), hero("Apple Intelligence"),
-          sub("It runs on your Mac through AFM Server, so nothing leaves your computer. Open AFM Server (the lightning bolt in your menu bar), then test the connection."),
+          sub("It runs on your Mac, so nothing leaves your computer. From macOS 27 it's built in. On macOS 26 it goes through a free app, AFM Server: open it (the lightning bolt in your menu bar), then test the connection."),
           h("div", { className: "dia-onb-center" }, test, st),
-          h("div", { className: "dia-note dia-onb-added", textContent: "Needs a Mac with Apple Silicon, macOS 26 and Apple Intelligence turned on. If you changed its address or key, set them under Apple Intelligence in the mod's settings." }),
-          nav(ghost("Back", () => pickStep()), btn("Use Apple Intelligence", () => { setPref("activemodel", "apple"); refreshModel(); prefsStep(); }, true)));
+          h("div", { className: "dia-note dia-onb-added", textContent: "Needs a Mac with Apple Silicon and Apple Intelligence turned on. If you changed AFM Server's address or key, set them under Apple Intelligence in the mod's settings." }), use);
       };
 
       prefsStep = () => show(2, hero("How hard should it think?"),
@@ -7168,7 +8594,7 @@
           row("drop", "Add context", "Drag in tabs, files or selected text.")),
         nav(btn("Start chatting", () => { closeSheet(); focusInput(); }, true)));
 
-      if (start === "pick") pickStep(); else welcome();
+      if (start === "pick") pickStep(); else if (start === "apple") afmStep(); else welcome();
     }
 
     // keepSplit: re-attach the other split pane(s) as locked pills. open() passes false because it
@@ -7197,7 +8623,7 @@
     // Called on any top-level navigation in the source tab (including YouTube's in-page video
     // switches). A different page/video starts a fresh chat (the old one stays in History);
     // otherwise just refresh the page attachment card.
-    function refreshAttach() { if (closed) return; if (!started) renderPills(); else updateWebBtn(); }
+    function refreshAttach() { if (closed) return; if (!started) { renderPills(); if ((src.label || "") !== emptyLabel) renderEmpty(); } else updateWebBtn(); }
     // "Attach the current page automatically" changed in settings: applies right away to a chat that hasn't started
     function applyAttachPref() { if (closed || started) return; usePage = !!srcUrl() && bool("attachpage", true); renderPills(); }
     // "Summarize automatically" also applies when you move to another page (or video) with the sidebar open, once it has loaded
@@ -7330,7 +8756,7 @@
     // open an empty chat; the page is attached as a pill, nothing is read or sent until you ask
     function open() {
       if (!panel) build();
-      if (provider() === "apple") ensureAfm(); // start AFM Server in the background now, so it's ready by the time you've typed
+      if (provider() === "apple") ensureAfm(); // start its server in the background now, so it's ready by the time you've typed
       newChat(false);
       lastKey = srcKey();
       lastAutoKey = lastKey; // this page is handled just below (open), so the navigation hook leaves it alone
@@ -7365,7 +8791,7 @@
       animateDockOut(() => { if (userHidden && panel) panel.hidden = true; }, () => !closed && !userHidden && isMember(gBrowser.selectedTab));
       syncButton();
     }
-    function restore() { userHidden = false; animateDock = true; sync(); animateDock = false; focusInput(); }
+    function restore() { userHidden = false; animateDock = true; sync(); animateDock = false; focusInput(); renderEmpty(); }
 
     function close(immediate) {
       if (closed) return;
@@ -7432,7 +8858,7 @@
   function askAbout(text) {
     if (stale() || !text) return;
     const s = ensureSession();
-    s?.addRef(text.slice(0, 3000));
+    s?.addRef(text.slice(0, 8000));
   }
 
   const onKey = (e) => {
@@ -7484,6 +8910,7 @@
         if (bool("rerunsetup", false)) { try { Services.prefs.setBoolPref(PREF + "rerunsetup", false); } catch {} setTimeout(askResetSetup, 0); } // after Sine has finished with the click
         return;
       }
+      if (/\.(?:appleengine|afmautostart|server|apikey)$/.test(data)) afmOkAt = 0; // how Apple Intelligence is reached has changed: look again
       syncAll(); sessions.forEach((s) => { s.refreshAttach(); s.refreshModel(); }); applyUrlbarPref();
       if (data === PREF + "attachpage") sessions.forEach((s) => s.applyAttachPref());
     } catch (e) { console.warn("[dia-sidebar] settings", e); }

@@ -192,8 +192,29 @@
     ]
   },
   {
+    "property": "mod.dia-sidebar.appleengine",
+    "label": "Runs through\n*Automatic: macOS 27's own, or else AFM Server.*",
+    "type": "dropdown",
+    "defaultValue": "auto",
+    "placeholder": false,
+    "options": [
+      {
+        "label": "Automatic (best)",
+        "value": "auto"
+      },
+      {
+        "label": "AFM Server",
+        "value": "afm"
+      }
+    ],
+    "disabledOn": [
+      "windows",
+      "linux"
+    ]
+  },
+  {
     "property": "mod.dia-sidebar.afmautostart",
-    "label": "Start AFM Server when it's needed\n*It opens hidden, in the background.*",
+    "label": "Start it when it's needed\n*In the background, with no window.*",
     "type": "checkbox",
     "defaultValue": true,
     "disabledOn": [

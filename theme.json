@@ -1,8 +1,8 @@
 {
   "id": "dia-sidebar",
   "name": "Zen AI Sidebar",
-  "version": "1.12.0",
-  "description": "An AI chat sidebar for Zen. Apple Intelligence via AFM Server, Gemini, Claude, OpenAI, DeepSeek, Ollama, or any OpenAI-compatible model. Web search, link following, drag-and-drop context, a live activity view, history, Skills and YouTube key moments. Press ⌘E/Ctrl+E on any page.",
+  "version": "1.13.0",
+  "description": "An AI chat sidebar for Zen. Apple Intelligence, Gemini, Claude, OpenAI, DeepSeek, Ollama, or any OpenAI-compatible model. It knows what you're looking at, from recipes to albums. Web search, link following, drag-and-drop context, a live activity view, history, Skills and YouTube key moments. Press ⌘E/Ctrl+E on any page.",
   "author": "Kibben",
   "homepage": "https://github.com/Kibb3n/Zen-AI-Sidebar",
   "tags": [

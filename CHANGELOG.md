@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.13.0
+
+**Apple Intelligence without AFM Server (macOS 27)**
+- **Nothing to install.** macOS 27 comes with its own way to reach the on-device model, a command called `fm`, and the sidebar now uses it. It's started when it's needed, can only be reached from your Mac, and stops when Zen quits. Apple asks you to accept its terms once, by running `sudo fm license` in Terminal. Until you have, the sidebar shows you the command with a Check again button, or carries on with AFM Server if you have it. macOS 26 still needs AFM Server.
+- **It can look at pictures.** Through `fm`, screenshots and images go to the on-device model too. AFM Server still only takes text.
+- **More of the page fits.** How much room a text takes is now worked out to match Apple's own counting, so ordinary writing gets more of the small window and tables of figures no longer overflow it.
+- **A new setting, Runs through,** lets you keep using AFM Server instead.
+
+**Knows what you're looking at**
+- **Every page gets its own greeting.** "Stuck on the Midi?" now has company: "Making Creamy Lemon Pasta?", "Reviewing pull request #42?", "Listening to Blue?", "About to agree to this?". It covers recipes, products, albums, jobs, events, places, emails and inboxes, discussions, code, issues and pull requests, Google Docs, Sheets and Slides, Notion, PDFs, Wikipedia, articles and terms of service, each with its own questions to start from. It's worked out on your computer from the page's address, title and own data, without asking a model. A page it isn't sure about gets the plain greeting.
+
+**Music: Rate Your Music, Album of the Year and Pitchfork**
+- **The scores come straight from the page:** critic and user scores, how many ratings, the rank, genres, the label and the release date. Pitchfork's critic and its readers are kept apart, so neither gets the other's opinion.
+- **Research this album.** One click searches for the reviews, the scores and the story behind the record, then reads a page from each publication. On Apple Intelligence every review is read on its own, and its name, score and source number are added in code, so nobody is credited with someone else's words.
+- RYM and AOTY turn automated visits away, so the sidebar never opens them by itself. It reads the tabs you have open, and quotes what the search results show.
+
+**Side by side**
+- **Compare with my other tabs.** With several products, albums, jobs, events or places open, you get a table built from each site's own data, then what to make of it. "Which one is lightest?" is answered exactly.
+
+**Worked out, not guessed**
+- **Sums.** "What did I spend on food?", "what's the total?" and "which is the highest?" are added up in code from the table on the page, or from an attached Excel or CSV file.
+- **Units.** Grams, ounces, cups, °C, °F, kilometres and miles are converted in code, for a whole recipe or just the figures you ask about.
+- **Fine print.** On terms, privacy policies and contracts it finds the clauses that matter in the whole document (renewals, refunds, cancelling, your data, disputes) and says what they mean.
+- **Calendar.** On an event's page, "Add to my calendar" makes a calendar file and opens it in your calendar app, which asks before it adds anything.
+
+**Writing**
+- **Insert.** If you were typing in a box on the page, a draft has an Insert button that puts it there. It never presses Send.
+- **Translates and proofreads whole pages** on Apple Intelligence, part by part, showing the text as it goes. If you stop it, "carry on" picks up where it left off. Corrections are listed by comparing the two texts word by word.
+- **Edits stick to your text.** "Make it shorter" or "translate this" now works on just that text, instead of sometimes coming back with a different one.
+
+**Reads more**
+- Google Docs, Sheets and Slides are read from the document itself, with your signed-in session.
+- A pull request comes with its changes, not just its description.
+- PDFs are read up to 120 pages, up from 40, with page numbers.
+- Several tabs and files share the room fairly, and long ones are cut to the parts about your question. Before, the last one could vanish.
+- A follow-up can still use what was found on the web for the answer before it.
+
+**Tabs**
+- **The Group tabs button works again.** It failed every time, because Zen needs to be told where to put the group.
+- Tidying, finding, grouping and closing tabs with `@Tabs` are now dependable on Apple Intelligence. It only says what each tab is about, and code does the rest. The card names the tabs in each group before you agree.
+
+**Fixed**
+- If a web search fails, the sidebar says so and works from the page, instead of making up scores and reviews.
+- The fact-check no longer mistakes the words between two quotes for a quote, or flags its own verdict on "is it worth it?".
+- Columns in a narrow table wrap between words, not one letter per line.
+- Notion's toggle arrows and some quote marks no longer come out garbled.
+
 ## 1.12.0
 
 **A settings page that isn't a mess**
