@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.0
+
+**NYT Games: right answers instead of guesses**
+- **Answers come from the NYT's own puzzle.** For Wordle, Connections, Strands, Spelling Bee, Letter Boxed and the Mini, Midi and daily crosswords, asking for an answer reads the puzzle's own solution, loaded with your NYT sign-in the same way the game loads it. The answer is then written out in code, with no AI guessing: the whole solution, one clue ("what's 4 down?"), or one Connections group ("what's the purple group?"). Archive puzzles use their own day, and late in the evening the crossword goes by the date on the page.
+- **Checks your guesses.** "Is it CRANE?", "is 4 down OREO?" and "are bass, cod, eel and gar a group?" get a yes or no from the real solution, without giving anything else away.
+- **Hints that can't spoil it.** A hint is one safe fact worked out from the solution (a letter, a length, a group's theme), and each further hint gives a little more. The model is never told the answer, so it can't let it slip.
+- **No made-up answers.** If the puzzle can't be read (crosswords need an NYT Games subscription, signed in in Zen) and the globe is off, it says so instead of guessing.
+
 ## 1.10.0
 
 **Notion**
