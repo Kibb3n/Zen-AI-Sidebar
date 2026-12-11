@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.14.0
+
+**Memory, as in Dia**
+- **It can remember you.** Turn on **Memory** (in the settings, or from the sidebar's menu) and it remembers what you tell it about yourself, and the pages that hold your attention. Answers then fit you: a vegetarian recipe, your own city, the tools you use. It's off until you turn it on.
+- **Only what matters.** A page is kept once it has had 15 seconds of your attention: the window in front, and you at the computer, so a tab left open while you're away doesn't count. Front pages, feeds, search results, error and robot-check pages, and pages with next to no text are never kept. A brief visit is kept for 7 days, a page you spend 2 minutes on or come back to for 30. Only its title and a short description are kept, taken from the page on your computer, with no model involved. Never private windows, banks, health sites, email and messages, password managers, or sign-in, account and checkout pages.
+- **What it learns about you** comes only from your own messages, never from its answers, and only from a message that says something lasting about you ("I'm vegetarian", "I work as a nurse", "my dog is a beagle"). "Summarise this for my boss" or "I want it shorter" isn't even looked at. At most two facts are kept from a message, and anything passing (today, this page), vague, a mood, a task, or sensitive (health conditions, money, beliefs) is dropped, whatever the model suggests. Passwords, PINs, and card and account numbers are never kept.
+- **Personalized with memory.** As in Dia, an answer that drew on what it remembers says so underneath. Click it to see which memories were used, and forget any of them. When something is saved it says **Memory updated** instead, with Undo. It comes in with a small animation: the mark draws itself and sends out a ripple and a few sparks, and a shimmer crosses the words. With reduced motion it simply appears.
+- **Ask about what you saw before.** "What was that recipe I looked at yesterday?" or "the article I read about solar panels" searches your memory by itself, and understands today, yesterday, last week, "3 days ago" and weekdays. Pages you spent longer on come first. Mention **@Memory** to search it for any message. The activity line shows the pages it found, and the answer links to them.
+- "Remember that…", "forget…" and "what do you remember about me?" work with every model and are done in code.
+- **The Memory sheet** (sidebar menu → Memory) shows everything: edit or delete what it knows about you, add your own (one per line, so you can paste a list from another assistant), see how long you spent on each page, forget a page, opt a site out (which also forgets what it kept from there), or clear it all.
+- **Answer without memory.** While Memory is on, a button at the top of the sidebar pauses it for the chat you're in: that chat neither uses nor adds to it. The next chat has it back.
+- Everything is kept in `dia-sidebar-memory.json` in your profile folder, and goes to your model only with a message you send.
+
 ## 1.13.0
 
 **Apple Intelligence without AFM Server (macOS 27)**

@@ -169,6 +169,22 @@
   },
   {
     "type": "separator",
+    "label": "**Memory**"
+  },
+  {
+    "property": "mod.dia-sidebar.memory",
+    "label": "Remember things about me\n*What you tell it, and pages you spend time on. Kept on this computer.*",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
+    "property": "mod.dia-sidebar.memorypages",
+    "label": "Remember pages I spend time on\n*Never banking, health, email, sign-in pages or private windows.*",
+    "type": "checkbox",
+    "defaultValue": true
+  },
+  {
+    "type": "separator",
     "label": "**Privacy and setup**"
   },
   {

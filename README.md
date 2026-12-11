@@ -26,7 +26,8 @@ It works on macOS, Windows and Linux with Gemini, Claude, OpenAI, DeepSeek, Olla
 - **Shows its work.** A small activity line shows what it's doing (reading, searching, thinking), and you can expand it to see every page it opened.
 - **Checks itself.** On Apple Intelligence it checks figures, dates and quotes against the page and sources, and flags anything it can't find.
 - **Knows what it's reading.** Emails, recipes, products, job posts, discussions, code, PDFs, videos and puzzles are each handled in their own way: the site's own data (prices, ingredients, pay) comes first, tables and code are read properly, and on Apple Intelligence the help fits the page (a reply ready to paste, a recipe scaled in code, a puzzle hint from the board). On NYT Games it knows exactly which game you're on, the Midi as well as the Mini, and answers, checks and hints come from the NYT's own puzzle data (with your NYT sign-in) instead of the model's guesses.
-- **Skills and mentions.** Saved prompts with `/`, and `@` to mention tabs or shape the answer (`@list`, `@steps`, `@table`).
+- **Remembers you, if you want it to.** Turn on **Memory** and it remembers what you tell it about yourself and the pages that hold your attention, as Dia did. It keeps only what matters: lasting facts about you, never passing or sensitive ones, and real pages you read, not front pages, feeds or tabs left open while you were away. An answer shaped by it says **Personalized with memory** underneath, or **Memory updated** when something is saved. Click it to see or forget those memories. Ask "what was that recipe I looked at yesterday?" and it searches your memory by itself, or mention `@Memory`. "Remember that…" and "forget…" work too. Everything it keeps is in the Memory sheet in the sidebar's menu, where you can change it, opt sites out or clear it. It's off until you turn it on, and the button at the top of the sidebar pauses it for one chat.
+- **Skills and mentions.** Saved prompts with `/`, and `@` to mention tabs or shape the answer (`@list`, `@steps`, `@table`, `@Memory`).
 - **Looks native.** It sits on the opposite side from your tab sidebar, matches your Zen space colours, and keeps history on your computer (optional).
 
 ## Install
@@ -99,15 +100,16 @@ Click the model name at the top left of the sidebar, then **Add or manage models
 
 ## Settings
 
-Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), web search (globe only, or also automatic for Gemini and Claude), Enter-to-send, search provider (Google, DuckDuckGo, Brave or SearXNG), what to attach, colours and text size, saving history, and, on a Mac, what Apple Intelligence runs through, with AFM Server's address and key. You can also run the setup guide again from there (it removes the models you added, and asks first). Model and effort are in the sidebar's model menu.
+Sine → this mod → settings. Changes apply straight away, including to a sidebar that's already open. Automatic summaries (on every new page you move to while the sidebar is open, or only on YouTube videos), web search (globe only, or also automatic for Gemini and Claude), Enter-to-send, search provider (Google, DuckDuckGo, Brave or SearXNG), what to attach, colours and text size, Memory, saving history, and, on a Mac, what Apple Intelligence runs through, with AFM Server's address and key. You can also run the setup guide again from there (it removes the models you added, and asks first). Model and effort are in the sidebar's model menu.
 
 ## Privacy
 
 - **Your chat goes only to the model you chose.** With Apple Intelligence or Ollama nothing leaves your computer.
 - **The page you're on is looked at on your computer.** That's how the greeting knows what it is. Nothing from it goes to a model until you send a message, or a summary starts by itself (you can turn those off with **Summarize automatically**).
 - **The web is only touched when you ask.** With the globe on, or when you press a button that searches (**Search the web**, **Research this album**, **Check reviews on the web**), your search words go to your chosen search provider (Google by default, with DuckDuckGo as the fallback) and the result pages are fetched by your browser. Otherwise the sidebar only reads the page you're on, what you attach, and the links on it, unless you've set **Web search** to let Gemini and Claude search by themselves (their searches then run through Google or Anthropic).
+- **Memory is off until you turn it on.** When it's on, a page that has had 15 seconds of your attention is kept for 7 days, or 30 if you spent a while on it or came back, but only its title and a short description, taken from the page on your computer, with no model involved. It never keeps anything from private windows, banks, health sites, email and messages, password managers, sign-in, account and checkout pages, search results, or sites you opt out of. What it learns about you comes only from your own messages: when one says something about you, the model you're chatting with is asked whether there's anything worth keeping. What it remembers goes to your model only with a message you send.
 - **Nothing is sent to the author.** There are no accounts, analytics or telemetry.
-- **Everything is stored on your computer,** as plain-text files in your Firefox profile folder: `dia-sidebar-models.json` (your models and API keys), `dia-sidebar-chats.json` and `dia-sidebar-skills.json`. You can turn chat history off in the settings, and chats are never saved from private windows.
+- **Everything is stored on your computer,** as plain-text files in your Firefox profile folder: `dia-sidebar-models.json` (your models and API keys), `dia-sidebar-chats.json`, `dia-sidebar-skills.json` and, with Memory on, `dia-sidebar-memory.json`. You can turn chat history off in the settings, and chats are never saved from private windows.
 
 ## If nothing appears
 
@@ -117,7 +119,7 @@ Sine → this mod → settings. Changes apply straight away, including to a side
 
 ## Not included
 
-Connected accounts (Gmail, Google Calendar, Slack), voice dictation, HEIC images and memory. Old `.doc`, `.xls` and `.ppt` files aren't read, only the modern formats. Pages that need you signed in can't be opened from a link, so open them in a tab and add the tab.
+Connected accounts (Gmail, Google Calendar, Slack), voice dictation and HEIC images. Old `.doc`, `.xls` and `.ppt` files aren't read, only the modern formats. Pages that need you signed in can't be opened from a link, so open them in a tab and add the tab.
 
 ## Files
 

@@ -15,7 +15,7 @@
   const MAX_CHARS = 24000;
   const PAGE_MAX = 160000; // how much of a page, a PDF or a file is kept; what goes to the model is picked from it to fit the question
   const MAX_REFS = 12;
-  const VERSION = "1.13.0";
+  const VERSION = "1.14.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -130,6 +130,8 @@
     drop: "M8 11V3M4.5 6.5L8 3l3.5 3.5M3 11.5v1A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-1",
     calendar: "M3.5 4h9A1.5 1.5 0 0 1 14 5.5v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-6A1.5 1.5 0 0 1 3.5 4zM2 7h12M5.3 2.5v3M10.7 2.5v3",
     insert: "M8 2.5v7M5 6.8L8 9.8l3-3M3 13h10",
+    memory: "M8 3.6C7.2 2.8 5.4 2.9 5 4.3 3.8 4.4 3.1 5.7 3.6 6.8 2.7 7.6 2.9 9.2 4 9.7 4 11 5.3 11.8 6.4 11.3 6.9 12.2 7.6 12.5 8 12.4M8 3.6c.8-.8 2.6-.7 3 .7 1.2.1 1.9 1.4 1.4 2.5.9.8.7 2.4-.4 2.9 0 1.3-1.3 2.1-2.4 1.6-.5.9-1.2 1.2-1.6 1.1M8 3.6v8.8",
+    block: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM4.1 4.1l7.8 7.8",
   };
   const FILLED = new Set(["stop", "play", "pause"]);
 
@@ -326,6 +328,50 @@
   .dia-weboffer > .dia-mini, .dia-weboffer-go { flex: none; white-space: nowrap; }
   .dia-weboffer-go { appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--fg); transition: background-color 0.15s; }
   .dia-weboffer-go:hover { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+  /* memory: the switch for this chat in the header, the line under an answer when something was remembered, and the Memory sheet */
+  .dia-head .dia-membtn { position: relative; }
+  .dia-membtn[hidden] { display: none; }
+  .dia-membtn.dia-off { opacity: 0.55; }
+  .dia-membtn.dia-off::after { content: ""; position: absolute; inset: 0; margin: auto; width: 20px; height: 1.5px; border-radius: 1px; background: currentColor; transform: rotate(-45deg); pointer-events: none; }
+  /* the memory notice under an answer ("Personalized with memory", "Memory updated"), and the list it opens */
+  .dia-memx { margin-top: 10px; max-width: 100%; }
+  .dia-memx-head { appearance: none; border: 0; background: var(--soft); color: var(--mute); cursor: pointer; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; box-sizing: border-box; padding: 4px 10px 4px 4px; border-radius: 999px; font-size: 12px; transition: background-color 0.15s, color 0.15s; }
+  .dia-memx-head:hover, .dia-memx.dia-open .dia-memx-head { background: var(--soft2); color: var(--fg); }
+  .dia-memx-head > .dia-svg { width: 12px; height: 12px; flex: none; transition: transform 0.2s var(--ease); }
+  .dia-memx.dia-open .dia-memx-head > .dia-svg { transform: rotate(180deg); }
+  .dia-memx-mark { position: relative; width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .dia-memx-mark .dia-svg { width: 13px; height: 13px; stroke-width: 1.6; }
+  .dia-memx-ring, .dia-memx-spark { position: absolute; pointer-events: none; opacity: 0; }
+  .dia-memx-ring { inset: 0; border-radius: 50%; border: 1.5px solid var(--accent); }
+  .dia-memx-spark { left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; border-radius: 50%; background: var(--accent); }
+  .dia-memx-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* coming in: the pill rises, the mark pops and draws itself, two ripples and five sparks go out, and a shimmer crosses the words */
+  .dia-memx.dia-memx-go .dia-memx-head { animation: dia-memx-in 0.55s var(--ease) both; }
+  .dia-memx.dia-memx-go .dia-memx-mark { animation: dia-pop-soft 0.5s 0.08s var(--ease) both; }
+  .dia-memx.dia-memx-go .dia-memx-mark .dia-svg path { stroke-dasharray: 64; stroke-dashoffset: 64; animation: dia-draw 0.9s 0.15s ease-out forwards; }
+  .dia-memx.dia-memx-go .dia-memx-ring { animation: dia-memx-ripple 1.1s 0.4s ease-out both; }
+  .dia-memx.dia-memx-go .dia-memx-ring2 { animation-delay: 0.65s; }
+  .dia-memx.dia-memx-go .dia-memx-spark { animation: dia-memx-spark 0.85s 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+  .dia-memx.dia-memx-go .dia-memx-label { background: linear-gradient(100deg, var(--mute) 0 40%, var(--accent) 50%, var(--mute) 60% 100%) 100% 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: dia-shimmer 1.3s 0.35s ease-in-out both; }
+  .dia-memx-list { display: none; margin-top: 6px; padding: 4px; border-radius: 14px; background: var(--soft); font-size: 12.5px; }
+  .dia-memx.dia-open .dia-memx-list { display: block; animation: dia-pop-card 0.22s var(--ease) both; }
+  .dia-memx-sec { font-size: 11px; color: var(--mute); padding: 6px 8px 2px; }
+  .dia-memx-row { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border-radius: 10px; }
+  .dia-memx-row:hover { background: var(--soft2); }
+  .dia-memx-row > .dia-svg, .dia-memx-row > img { width: 14px; height: 14px; flex: none; color: var(--mute); border-radius: 3px; }
+  .dia-memx-text { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; color: inherit; text-decoration: none; }
+  a.dia-memx-text:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .dia-memx-row.dia-gone .dia-memx-text { text-decoration: line-through; color: var(--mute); }
+  .dia-memx-row > .dia-mini { flex: none; }
+  .dia-memx-foot { display: flex; justify-content: flex-end; padding: 2px 0 0; }
+  .dia-mem-intro { padding: 0 2px 2px 26px; font-size: 12px; line-height: 1.45; color: var(--mute); }
+  .dia-mem .dia-form { padding: 4px 4px 6px; gap: 6px; }
+  .dia-mem-sec { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .dia-mem-sec .dia-mini { margin: 6px 4px 0 0; }
+  .dia-mem-day { font-size: 11px; color: var(--mute); padding: 8px 10px 1px; }
+  .dia-mem .dia-mem-fact .dia-row-title { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+  .dia-mem .dia-row-item > .dia-pk-fav, .dia-mem .dia-row-item > .dia-svg { color: var(--mute); }
+  .dia-mem-foot { display: flex; justify-content: center; padding-top: 12px; }
   /* jump to latest */
   .dia-foot { position: relative; }
   .dia-jump { appearance: none; position: absolute; z-index: 3; top: -42px; left: 50%; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--pop); color: var(--fg);
@@ -741,6 +787,9 @@
 @keyframes dia-bubble-in { from { opacity: 0; transform: translateY(6px) scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes dia-globe { from { transform: rotate(-70deg) scale(0.8); } to { transform: none; } }
 @keyframes dia-pop-soft { from { transform: scale(0.6); } 60% { transform: scale(1.08); } to { transform: scale(1); } }
+@keyframes dia-memx-in { from { opacity: 0; transform: translateY(6px) scale(0.92); } 60% { opacity: 1; transform: translateY(-1px) scale(1.02); } to { opacity: 1; transform: none; } }
+@keyframes dia-memx-ripple { from { opacity: 0.75; transform: scale(1); } to { opacity: 0; transform: scale(2.5); } }
+@keyframes dia-memx-spark { 0% { opacity: 0; transform: rotate(var(--a)) translateX(5px) scale(0.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateX(18px) scale(1); } }
 @keyframes dia-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
 @keyframes dia-aura { from { transform: translate3d(-2%, -1%, 0) rotate(0deg) scale(1); } to { transform: translate3d(3%, 2%, 0) rotate(8deg) scale(1.08); } }
 @keyframes dia-onb-in { from { opacity: 0; transform: translateX(var(--dx, 16px)) scale(0.985); } to { opacity: 1; transform: none; } }
@@ -768,6 +817,9 @@
   #dia-dock .dia-onb-aura, #dia-dock .dia-onb-mark, #dia-dock .dia-onb-status i { animation: none !important; }
   #dia-dock, #dia-dock * { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; }
   #dia-dock .dia-step.dia-active .dia-step-text, #dia-dock .dia-pill-text, #dia-dock .dia-think.dia-live summary span { animation: none !important; background: none !important; -webkit-text-fill-color: currentColor; color: var(--fg); }
+  #dia-dock .dia-memx-label { animation: none !important; background: none !important; -webkit-text-fill-color: currentColor; }
+  #dia-dock .dia-memx-ring, #dia-dock .dia-memx-spark { animation: none !important; opacity: 0 !important; }
+  #dia-dock .dia-memx-mark .dia-svg path { animation: none !important; stroke-dashoffset: 0 !important; }
 }
 `;
 
@@ -1393,6 +1445,225 @@
   })();
   store.load();
   const skillsFor = (isVid) => [...(isVid ? YT_SKILLS : SKILLS), ...store.skills().map((s) => ({ ...s, custom: true }))];
+
+  // ---------- Memory (off until you turn it on) ----------
+  // As in Dia: it remembers the pages you spend time on and what you tell it about yourself, and brings them back when they matter,
+  // searching them by itself when a question is about something you saw before, or when you mention @Memory. A page is summed up
+  // here from its own description and opening lines, with no model involved. What it learns about you comes only from your own
+  // messages (never from an answer), through the model you are already talking to. Everything is in dia-sidebar-memory.json in the
+  // profile folder, and goes to a model only along with a message you send. Never in private windows, nor on banks, health sites,
+  // email and messages, sign-in and checkout pages, or sites you opt out of (which also forgets what it kept from them).
+  const MEM_FILE = "dia-sidebar-memory.json";
+  // A page is kept after 15 seconds of your attention (the window in front, and you at the computer). One you spend 2 minutes on or
+  // come back to is kept for 30 days, a brief visit for 7.
+  const MEM_DAYS = 30, MEM_BRIEF_DAYS = 7, MEM_PAGES = 3000, MEM_FACTS = 300, MEM_DWELL = 15, MEM_ENGAGED = 120;
+  const memMatters = (p) => (p.secs || 0) >= MEM_ENGAGED || (p.n || 1) >= 2;
+  const memoryOn = () => !IS_PRIVATE && bool("memory", false);
+  const memoryPages = () => memoryOn() && bool("memorypages", true);
+  // places Memory never keeps, whatever you say: money, health, passwords, dating and adult sites; mail, messages and other private
+  // apps (AI chats, cloud drives, calendars); sign-in, account, checkout and payment pages; and search results (the pages you open from
+  // them are kept instead)
+  const MEM_SENSITIVE_HOST = /(?:^|\.)(?:[\w-]*bank[\w-]*|[\w-]*creditunion[\w-]*|paypal|venmo|cash|wise|revolut|monzo|chase|wellsfargo|citi|capitalone|americanexpress|amex|discover|schwab|fidelity|vanguard|robinhood|etrade|coinbase|kraken|binance|hsbc|barclays|natwest|lloyds|santander|halifax|nationwide|usbank|pnc|ally|sofi|chime|creditkarma|experian|equifax|transunion|turbotax|intuit|irs|hmrc|mint|ynab|mychart|myhealth[\w-]*|patient[\w-]*|healthrecords?|nhs|webmd|mayoclinic|healthline|drugs|medlineplus|zocdoc|teladoc|goodrx|23andme|1password|bitwarden|lastpass|dashlane|keepersecurity|tinder|bumble|hinge|okcupid|grindr|match|onlyfans|pornhub|xvideos|xhamster|whatsapp|messenger|telegram)\.[a-z.]{2,}$/i;
+  const MEM_PRIVATE_APP = /^https?:\/\/(?:discord\.com\/channels|app\.slack\.com|[\w-]+\.slack\.com|teams\.(?:microsoft|live)\.com|messages\.google\.com|(?:chat|voice|calendar|contacts|drive|photos|myaccount|gemini)\.google\.com|(?:www\.)?facebook\.com\/messages|(?:www\.)?instagram\.com\/direct|(?:www\.)?(?:x|twitter)\.com\/(?:messages|i\/chat)|(?:www\.)?linkedin\.com\/messaging|chatgpt\.com|chat\.openai\.com|claude\.ai|(?:www\.)?perplexity\.ai|(?:www\.)?icloud\.com|(?:www\.)?dropbox\.com\/home|(?:www\.)?amazon\.[a-z.]+\/(?:gp\/(?:your-account|css|buy)|your-orders|ap\/))/i;
+  const MEM_SENSITIVE_PATH = /^https?:\/\/(?:accounts?|login|signin|auth|id|sso|secure|myaccount|billing|checkout|pay|payments?)\.|\/(?:login|log-in|signin|sign-in|signup|sign-up|register|auth|oauth2?|sso|password|reset-password|checkout|cart|basket|payment|payments|billing|wallet|account\/(?:security|password|billing))(?:[/?#.]|$)/i;
+  const MEM_SEARCH_PAGE = /^https?:\/\/(?:www\.)?(?:google\.[a-z.]+\/(?:search|webhp)|bing\.com\/search|duckduckgo\.com\/(?:\?|html)|search\.brave\.com\/search|search\.yahoo\.com\/search|ecosia\.org\/search|kagi\.com\/search|startpage\.com\/)/i;
+  // a site you opted out of, and its subdomains
+  const memSite = (host) => { try { return Services.eTLD.getBaseDomainFromHost(host); } catch { return String(host || "").replace(/^www\./, ""); } };
+  const memBlocked = (host, blocked) => !!host && blocked.some((b) => host === b || host.endsWith("." + b));
+  function memWorthy(url, blocked = []) {
+    if (!/^https?:\/\//i.test(url || "") || LOCAL_RE.test(url)) return false;
+    const host = hostOf(url);
+    if (!host || /^[\d.]+$|^\[/.test(host)) return false;
+    return !(MEM_SENSITIVE_HOST.test(host) || MAIL_APP.test(url) || MEM_PRIVATE_APP.test(url) || MEM_SENSITIVE_PATH.test(url) || MEM_SEARCH_PAGE.test(url) || memBlocked(host, blocked));
+  }
+  // one page, one entry: no #hash and no tracking tags, and a YouTube video by its id (the time it was paused at doesn't matter)
+  const memKey = (u) => {
+    try {
+      const v = ytId(u);
+      if (v) return "https://www.youtube.com/watch?v=" + v;
+      const x = new URL(u);
+      x.hash = "";
+      for (const k of [...x.searchParams.keys()]) if (/^(?:utm_|fbclid$|gclid$|mc_|ref$|ref_src$|si$|feature$|pp$|_ga$)/i.test(k)) x.searchParams.delete(k);
+      return x.href;
+    } catch { return String(u || "").split("#")[0]; }
+  };
+  const memory = (() => {
+    const file = () => PathUtils.join(PathUtils.profileDir, MEM_FILE);
+    const tidy = (o) => {
+      o = o && typeof o === "object" ? o : {};
+      const now = Date.now();
+      return {
+        v: 1,
+        facts: (Array.isArray(o.facts) ? o.facts : []).filter((f) => f && f.id && f.text).slice(-MEM_FACTS),
+        // a page you spent a while on or came back to is kept for 30 days; one brief visit for a week
+        pages: (Array.isArray(o.pages) ? o.pages : []).filter((p) => p && p.url && (p.last || p.ts || 0) >= now - (memMatters(p) ? MEM_DAYS : MEM_BRIEF_DAYS) * 864e5).slice(0, MEM_PAGES),
+        blocked: (Array.isArray(o.blocked) ? o.blocked : []).filter((b) => typeof b === "string" && b),
+      };
+    };
+    const read = async () => { try { return tidy(await IOUtils.readJSON(file())); } catch { return tidy(null); } };
+    let chain = Promise.resolve();
+    // every change reads the file again first, so two windows saving at once don't undo each other
+    const change = (fn) => {
+      const run = chain.then(async () => {
+        const d = await read();
+        const out = fn(d);
+        try { await IOUtils.writeJSON(file(), tidy(d), { tmpPath: file() + ".tmp" }); } catch (e) { console.warn("[dia-sidebar] save memory", e); }
+        return out;
+      });
+      chain = run.catch(() => {});
+      return run;
+    };
+    return { read, change };
+  })();
+  const memNorm = (s) => String(s || "").toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+  const memSame = (a, b) => {
+    const x = new Set(memNorm(a).split(" ")), y = new Set(memNorm(b).split(" "));
+    let n = 0;
+    for (const w of x) if (y.has(w)) n++;
+    return n / Math.max(x.size, y.size, 1) >= 0.8;
+  };
+  // never kept, even when asked: passwords, PINs, card and account numbers
+  const MEM_SECRET = /\b(?:passwords?|passcodes?|pin(?: code| number)?|ssn|social security|card number|cvv|cvc|iban|sort code|account number|routing number)\b|\b(?:\d[ -]?){12,}\b/i;
+  const memCap = (t) => (/^i\b/.test(t) ? "I" + t.slice(1) : t.charAt(0).toUpperCase() + t.slice(1));
+  // adds facts that aren't there yet; one that updates an earlier fact replaces it. Returns what changed (for Undo).
+  function memAdd(d, list, from) {
+    const saved = [];
+    for (const x of list) {
+      const text = memCap(String(x.text || "").replace(/\s+/g, " ").trim().replace(/[.;,]+$/, ""));
+      if (text.length < 3) continue;
+      const old = x.replaces ? d.facts.find((f) => f.id === x.replaces) : null;
+      if (old) {
+        if (memSame(old.text, text)) continue;
+        saved.push({ id: old.id, text, before: old.text });
+        old.text = text; old.ts = Date.now();
+        continue;
+      }
+      if (d.facts.some((f) => memSame(f.text, text))) continue;
+      const f = { id: "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, ts: Date.now(), from };
+      d.facts.push(f);
+      saved.push({ id: f.id, text });
+    }
+    return saved;
+  }
+  // the facts a "forget …" means: the best matches, sharing a word with what was said
+  function memMatch(facts, q) {
+    const terms = [...new Set(ftokens(q))];
+    if (!terms.length || !facts.length) return [];
+    const sc = bm25Scores(facts.map((f) => f.text), terms, q), best = Math.max(0, ...sc);
+    return best > 0 ? facts.filter((f, i) => sc[i] >= best * 0.6) : [];
+  }
+  // the facts for the model: all of them when they fit, else those about the question and then the newest. { text, list }
+  function memFactsFor(d, q, room) {
+    const facts = d.facts;
+    if (!facts.length) return { text: "", list: [] };
+    let list = facts;
+    if (facts.reduce((a, f) => a + f.text.length + 3, 0) > room) {
+      const sc = bm25Scores(facts.map((f) => f.text), [...new Set(ftokens(q))], q), keep = [];
+      let len = 0;
+      for (const x of facts.map((f, i) => ({ f, i, s: sc[i] })).sort((a, b) => b.s - a.s || b.i - a.i)) {
+        if (len + x.f.text.length + 3 > room) continue;
+        keep.push(x); len += x.f.text.length + 3;
+      }
+      list = keep.sort((a, b) => a.i - b.i).map((x) => x.f);
+    }
+    return { text: list.map((f) => "- " + f.text).join("\n"), list };
+  }
+  // which of the facts sent with a question the answer actually drew on: their telling words (vegetarian, Leeds, Python) are in it
+  const MEM_PLAIN = new Set("like love loves prefer prefers use uses using have work works working live lives always never usually really much very things thing stuff good make made want need know name called about also just".split(" "));
+  const memStem = (w) => w.replace(/(?:ies|es|s|ing|ed)$/, "");
+  function memFactsUsed(list, ask, answer) {
+    const said = new Set([...ftokens(answer), ...ftokens(ask)].map(memStem));
+    return list.filter((f) => ftokens(f.text).filter((w) => w.length >= 4 && !MEM_PLAIN.has(w)).some((w) => said.has(memStem(w))));
+  }
+  // "yesterday", "this morning", "last week", "3 days ago", "on Monday": the stretch of time a question about your browsing means
+  function memWhen(q) {
+    const s = String(q || "").toLowerCase(), now = new Date(), D = 864e5;
+    const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (/\b(?:today|this (?:morning|afternoon|evening)|tonight)\b/.test(s)) return { from: day0, to: Infinity, name: "today" };
+    if (/\blast night\b/.test(s)) return { from: day0 - D + 17 * 36e5, to: day0 + 6 * 36e5, name: "last night" };
+    if (/\byesterday\b/.test(s)) return { from: day0 - D, to: day0, name: "yesterday" };
+    let m = s.match(/\b(\d{1,2}|two|three|four|five|six|a few|a couple of) days? ago\b/);
+    if (m) {
+      const n = { two: 2, three: 3, four: 4, five: 5, six: 6, "a few": 3, "a couple of": 2 }[m[1]] || +m[1];
+      return { from: day0 - (n + 1) * D, to: day0 - (n - 1) * D, name: m[0] };
+    }
+    m = s.match(/\b(?:on |last )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
+    if (m) {
+      const back = (now.getDay() - ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(m[1]) + 7) % 7 || (/^last/.test(m[0]) ? 7 : 0);
+      return { from: day0 - back * D, to: day0 - (back - 1) * D, name: "on " + m[1][0].toUpperCase() + m[1].slice(1) };
+    }
+    if (/\b(?:this|last|past) week\b|\bfew days\b|\bthe other day\b|\brecently\b/.test(s)) return { from: day0 - 7 * D, to: Infinity, name: "in the last week" };
+    if (/\b(?:this|last|past) month\b|\bfew weeks\b/.test(s)) return { from: day0 - 31 * D, to: Infinity, name: "in the last month" };
+    return null;
+  }
+  // a question about something you saw before: Memory is searched for it without being asked
+  const MEM_PAST = /\b(?:i|we)\s+(?:(?:was|were)\s+(?:reading|looking at|watching|on)|read|saw|watched|viewed|visited|looked at|came across|found|opened|bookmarked|checked out|browsed|had (?:open|opened|read|seen|looked at))\b|\b(?:that|the|this|some)\s+(?:article|page|site|website|video|post|recipe|product|paper|thread|link|tab|story|review|listing|blog|doc|document)\s+(?:i|we)\b|\b(?:yesterday|last (?:night|week|month)|the other day|(?:a (?:few|couple of)|\d+) days ago|earlier (?:today|this week))\b.{0,60}\b(?:read|saw|seen|watched|looked|visited|browsed|found|opened|page|article|site|video|recipe|product)\b|\b(?:my|the) (?:browsing|history|memory)\b|\bwhere did i (?:see|read|find)\b|\bwhat (?:did|have) i (?:been )?(?:read|reading|watch|watching|look|looking|brows|visit|search)/i;
+  const MEM_QSTOP = new Set("read reading saw seen watched watching looked looking visited visit browsed browsing found opened again remember recall remind yesterday today tonight earlier week month night ago days day before recently article page site website video post tab story thing something called name named back where when memory history".split(" "));
+  // the pages that fit a question, best first; with only a time to go on ("what did I read yesterday?"), the newest from then
+  function memSearch(d, q, n) {
+    const when = memWhen(q);
+    const pages = d.pages.filter((p) => !when || ((p.last || p.ts) >= when.from && (p.ts || p.last) < when.to));
+    const terms = [...new Set(ftokens(q))].filter((w) => !MEM_QSTOP.has(w));
+    if (!terms.length) return { when, pages: when ? pages.slice(0, n) : [] };
+    const sc = bm25Scores(pages.map((p) => `${p.title}\n${p.site || ""} ${hostOf(p.url)}\n${p.summary || ""}`), terms, q);
+    // between pages that match as well, the one you spent longer on or came back to comes first
+    const weight = (p) => 1 + Math.min(0.3, Math.log10(1 + (p.secs || 0) / 60) * 0.15 + ((p.n || 1) - 1) * 0.05);
+    return { when, pages: pages.map((p, i) => ({ p, s: sc[i] * weight(p) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || b.p.last - a.p.last).slice(0, n).map((x) => x.p) };
+  }
+  // pages with nothing worth remembering: a site's front page, feeds, listings and search, sign-in walls, error and robot-check pages
+  const MEM_LISTING = /^https?:\/\/[^/]+\/?(?:[?#].*)?$|\/(?:feed|home|explore|trending|for-?you|following|notifications|search|results|tags?|categor(?:y|ies)|topics?|archive|page\/\d+|r\/[^/]+\/?$)(?:[/?#]|$)|[?&]page=\d/i;
+  const MEM_ERROR_TITLE = /^(?:\d{3}\b|error\b)|\b(?:page not found|not found|access denied|forbidden|just a moment|attention required|are you a robot|verify you are human|captcha|sign in|log ?in|sign up|subscribe to continue|page unavailable|something went wrong)\b/i;
+  const memThin = (url, title, summary, text) => !ytId(url) && (MEM_LISTING.test(url) || MEM_ERROR_TITLE.test(title || "") || !String(title || "").trim() || (String(summary || "").length < 40 && String(text || "").length < 200));
+  const memDay = (ts) => {
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const d = new Date(ts), diff = Math.round((t0 - new Date(ts).setHours(0, 0, 0, 0)) / 864e5);
+    return diff <= 0 ? "Today" : diff === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
+  };
+  const memClock = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const memPagesBlock = (found, cap) => {
+    const head = `=== FROM THE USER'S MEMORY: PAGES THEY SPENT TIME ON${found.when ? " " + found.when.name.toUpperCase() : ""} (best matches first) ===\n`;
+    if (!found.pages.length) return head + "Nothing in the user's memory matches this. Say so plainly instead of guessing.";
+    return head + found.pages.map((p) => `- ${memDay(p.last)}, ${memClock(p.last)} · ${p.site || hostOf(p.url)} · “${p.title}”${p.summary ? ": " + (p.summary.length > cap ? p.summary.slice(0, cap).replace(/\s+\S*$/, "") + "…" : p.summary) : ""} (${p.url})`).join("\n") +
+      "\nThese are pages the user visited before, kept by Memory (only their title and a short description, not the whole page). Use them for a question about something they read, watched or looked at earlier, and link a page as [its title](its address) when you name it. If none of them is what the user means, say you couldn't find it in their memory.";
+  };
+  // "remember that…", "forget…", "what do you remember about me?": done in code, so they work the same with every model
+  function memCommand(text) {
+    const t = String(text || "").trim().replace(/\s+/g, " ");
+    if (!t || t.length > 420) return null;
+    if (/^(?:what|which things?) (?:do|did) you (?:remember|know|have (?:saved|stored|in (?:your )?memory)) about me\??$|^what(?:'s| is) in (?:your|my) memory\??$|^show (?:me )?(?:my|your) memor(?:y|ies)\.?$/i.test(t)) return { kind: "list" };
+    let m = t.match(/^(?:(?:please|pls|hey|ok|okay)[, ]+)?(?:can you |could you |would you )?(?:please )?(?:remember|keep in mind|don'?t forget|memori[sz]e|save (?:this )?to (?:your |my )?memory|add (?:this )?to (?:your |my )?memory)(?: that|:|,)?\s+(.{3,400}?)[.!]*$/i);
+    if (m && !/\?$/.test(t) && !/^(?:to |when |what |where |who |how |why |if |whether |the (?:page|article|link|site|video|post) |this (?:page|article|link|site|video|post)\b)/i.test(m[1])) return { kind: "remember", text: m[1] };
+    m = t.match(/^(?:(?:please|pls|ok|okay)[, ]+)?(?:can you |could you )?(?:please )?forget (?:that |about |what i (?:said|told you) about |everything (?:you know )?about )?(.{2,300}?)[.!]*$/i);
+    if (m && !/\?$/.test(t)) {
+      if (/^(?:it all|all|everything|all of (?:it|that)|everything you know(?: about me)?|about me|me)$/i.test(m[1])) return { kind: "forgetall" };
+      if (!/^(?:it|that|this|them|about it|it then)$/i.test(m[1])) return { kind: "forget", text: m[1] }; // "forget it" means never mind
+    }
+    return null;
+  }
+  // Worth asking the model about: you said something lasting about yourself (who you are, where you live, your work, the people and
+  // pets in your life, diet, what you use, what you like, plans, how you like answers). "Summarise this for my boss" or "I want a
+  // shorter version" isn't, and the model is never asked about them.
+  const MEM_ABOUT_ME = new RegExp([
+    String.raw`\b(?:i'?m|i am) (?:a|an) [a-z]`, // I'm a nurse, I'm an engineer
+    String.raw`\b(?:i'?m|i am) (?:from|based in|living in|vegetarian|vegan|pescatarian|gluten[- ]free|lactose[- ]intolerant|allergic to|left[- ]handed|colou?r[- ]?blind|retired|studying|learning|training for|married|single|a parent|expecting)\b`,
+    String.raw`\bi (?:live|work|study|teach|moved|grew up|was born|speak|use|own|drive|run|play|cook|follow|support|don'?t eat|can'?t eat|never eat|only eat|always|usually|prefer|love|hate|enjoy|have (?:a|an|two|three|\d) )\b`,
+    String.raw`\bi (?:really )?(?:like|dislike)\b(?! (?:it|this|that|the (?:page|article|video|answer))\b)`,
+    String.raw`\bmy (?:name|job|work|role|company|team|employer|school|university|degree|major|wife|husband|partner|girlfriend|boyfriend|son|daughter|kids?|children|baby|mum|mom|dad|parents?|brother|sister|family|dog|cat|pets?|car|bike|phone|laptop|computer|mac|setup|city|town|home|flat|apartment|house|diet|allergy|budget|goal|favou?rite|birthday|hobby|band|garden|trip|wedding)\b`,
+    String.raw`\b(?:call me|my pronouns|i go by)\b`,
+    String.raw`\b(?:always|never|please) (?:answer|reply|write|respond|explain|use|give me)\b`,
+  ].join("|"), "i");
+  // what the model suggests is still checked here: nothing passing (today, right now, this page), no feelings of the moment, no tasks,
+  // nothing vague, and nothing sensitive (health conditions, money, beliefs) even if the model let it through
+  const MEM_PASSING = /\b(?:today|tonight|right now|at the moment|currently (?:reading|looking|watching|on)|this (?:page|article|video|site|tab|post|email|answer|chat)|the (?:page|article|video|site|tab) i|just now|this week|tomorrow|yesterday)\b|\bi(?:'m| am) (?:tired|bored|hungry|sad|happy|confused|stuck|sick|busy|stressed|annoyed|curious|wondering|looking|trying|reading|watching|asking|thinking)\b|\b(?:want to|wants to|need to|needs to|trying to|looking for|would like|wondering|asking about|interested in this)\b/i;
+  const MEM_TOUCHY = /\b(?:diagnos\w*|depress\w*|anxiety|adhd|autis\w*|bipolar|cancer|diabet\w*|hiv|pregnan\w*|miscarr\w*|medicat\w*|prescri\w*|therap(?:y|ies)|disorder|disease|surgery|salary|income|debt|loan|mortgage|credit score|bankrupt\w*|religio\w*|christian|muslim|jewish|hindu|buddhist|atheist|democrat|republican|conservative|liberal|labour|tory|gay|lesbian|bisexual|transgender|queer|sexual\w*|immigration status|criminal record|arrest\w*)\b/i;
+  const memJunk = (t) => { const w = memNorm(t).split(" ").filter(Boolean); return w.length < 2 || w.length > 22 || /\?$/.test(t) || /\b(?:it|this|that|them)$/i.test(t) || MEM_PASSING.test(t) || MEM_TOUCHY.test(t) || MEM_SECRET.test(t); };
+  const LEARN_SYSTEM =
+    "You decide what a browser assistant should remember about its user for good. Remembering too much is worse than remembering too little. You are given what is already remembered and one message the user just wrote. " +
+    "Keep a fact only if it is clearly about the user themselves, is stated plainly (not guessed), will still be true months from now, and would change how future answers are written: " +
+    "their name, where they live, their job or studies, a long-running project, the people and pets in their life (by role), a diet or allergy, the devices and main tools they use, strong lasting tastes, a dated plan, or how they want answers written. " +
+    "Never keep: what they are asking for or looking at right now, anything about the page or a topic, one-off tasks, moods, opinions about a page, trivia, guesses, or anything sensitive (health conditions, money, passwords or account details, religion, politics, sexuality). " +
+    "Write at most two facts, each one short line in the user's own voice starting with \"- \", like \"- I'm vegetarian\" or \"- I work as a nurse in Leeds\". If a fact changes one that is already remembered, start it with that one's number, like \"- [3] I live in Paris now\". " +
+    "Never repeat a fact that is already remembered. When in doubt, leave it out. If nothing is worth keeping, which is the usual case, reply with exactly NONE.";
 
   // ---------- Office files (.docx/.pptx/.xlsx are zips of XML) ----------
   async function unzipEntries(buf, want) {
@@ -5936,6 +6207,11 @@
     let tableNote = "", compareNote = ""; // for this answer: a sum worked out from a table, and the comparison already shown above it
     const pagePills = new WeakMap(); // user message -> its page pill in the log (dimmed when the page was left out)
     let usePage = true, skill = null, formats = [], manage = false, webOn = false; // webOn: the globe button
+    // Memory: memChat is the switch in the header (off: this chat neither uses nor adds to it), memAsk is @Memory for the next message,
+    // and memFacts / memPages are what goes with the answer being written
+    let memChat = true, memAsk = false, memFacts = "", memPages = "", memBtnEl = null;
+    let memSent = [], memFound = [], memJustSaved = null; // for this answer: the facts sent, the pages found, what "remember…" saved
+    const useMemory = () => memoryOn() && memChat;
     let lastAutoKey = ""; // the page that was last summarized automatically
     let queue = [], drainAfter = false, tabSnap = [], lastKey = "";
     const reading = new Set(); // tab / link reads still in flight
@@ -6099,6 +6375,7 @@
       if (skill) { const sk = skill; pillItems.push({ key: "skill", sig: sk.id + "|" + sk.name, make: () => pill({ label: sk.name, ico: "spark" }, () => { skill = null; renderPills(); }, "dia-skillpill") }); }
       for (const f of formats) pillItems.push({ key: "fmt-" + f.id, sig: f.id, make: () => pill({ label: "@" + f.name, ico: "edit", tip: f.hint }, () => { formats = formats.filter((x) => x !== f); renderPills(); }) });
       if (manage) pillItems.push({ key: "manage", sig: "manage", make: () => pill({ label: "Manage tabs", ico: "folder" }, () => { manage = false; renderPills(); }) });
+      if (memAsk) pillItems.push({ key: "mem", sig: "mem", make: () => pill({ label: "Memory", ico: "memory", tip: "Searches your memory for this message" }, () => { memAsk = false; renderPills(); }) });
       patchList(pillsEl, pillItems);
       const hasPageContext = started ? refs.some((r) => r.pageSource) : usePage;
       if (input) input.placeholder = isVid() && hasPageContext ? "Ask a question about this video..." : hasPageContext && pd ? "Ask a question about this page..." : "Ask anything...";
@@ -6624,6 +6901,10 @@
       const out = [];
       if (!q || "tabs".startsWith(q) || "manage".startsWith(q)) out.push({ label: "@Tabs", ico: "folder", sub: "Manage open tabs", run: () => { manage = true; renderPills(); } });
       if (!q || "web".startsWith(q) || "search".startsWith(q)) out.push({ label: "@Web", ico: "globe", sub: "Let it search the internet", run: () => { setWeb(true); } });
+      if (!IS_PRIVATE && (!q || "memory".startsWith(q) || "remember".startsWith(q) || "history".startsWith(q))) out.push({
+        label: "@Memory", ico: "memory", sub: !memoryOn() ? "Off. Click to turn it on" : memChat ? "Search pages you've read and what you've told it" : "Paused in this chat",
+        run: () => { if (!memoryOn()) openMemory(); else { memChat = true; memAsk = true; refreshMemory(); renderPills(); } },
+      });
       return out;
     };
     function slashMenu(start, q) {
@@ -6806,6 +7087,13 @@
       // Keep a pile of attachments from overwhelming the small on-device context window.
       return apple && t.length > fitCap ? t.slice(0, fitCap - 40) + "\n[…additional request or attachment text omitted]" : t;
     }
+    // What Memory knows about you goes with the instructions: used when it matters to the request, never brought up for its own sake.
+    // (The on-device model gets the short version: its window is small.)
+    const memNote = (apple) => !memFacts ? "" : apple
+      ? `\n\nAbout the user, from Memory (in their own words, so "I" is the user):\n${memFacts}\nUse this only when it matters to the request, and don't mention it.`
+      : `\n\nWHAT YOU REMEMBER ABOUT THE USER (Memory is on; these are in the user's own words, so "I" means the user):\n${memFacts}\n` +
+        "Use them only when they matter to the request, to fit the answer to the user (a vegetarian recipe, their own city, the tools they use). Don't list them or say that you remember things unless they ask. If the request says otherwise, follow the request.";
+    const memWork = () => (memPages ? " The pages from the user's memory listed above are material you can use too." : "");
     // Every request is rebuilt from scratch. Cloud/large models get real multi-turn history, with the page (as it is right now) in the
     // newest message. Apple's tiny on-device model ignores history, so it gets one flattened turn.
     // soft: a second try after Apple's safety filter refused a harmless request. The same request goes out with less around it
@@ -6857,7 +7145,7 @@
             messages: [{ role: "user", content: `What to do: ${req}${how ? " " + how : ""}\n\nThe text:\n${piece.text}` }] };
         }
         const upto = resuming ? convo : convo.slice(0, convo.lastIndexOf(lastU));
-        const system = systemPrompt() + leadNote + (webDown && !webCtx ? webDownNote : lastU?.web ? "" : noWebNote) +
+        const system = systemPrompt() + memNote(true) + leadNote + (webDown && !webCtx ? webDownNote : lastU?.web ? "" : noWebNote + memWork()) +
           appleKindNote(kind, page, lastU) +
           (soft ? "\n\nThis is an ordinary, harmless request about a web page the user is reading. If the page touches on sensitive subjects, stay factual and neutral and simply help with what was asked." : "");
         const calc = resuming ? "" : calcHints(req);
@@ -6908,6 +7196,7 @@
           const ask = resuming ? "Continue your previous answer exactly where it stopped, without repeating it." : userText(lastU || { content: req }, true, cap.ask);
           const content =
             (pageContext ? (includePage ? "Use the web page below to respond to the user's request." + (effort() <= 1 ? " Be concise." : "") + "\n\n" : "") + pageContext + "\n\n" : "") +
+            (memPages ? memPages + "\n\n" : "") +
             (webContext ? webContext + "\n\n" : "") +
             (transcript ? `=== CONVERSATION SO FAR ===\n${transcript}\n\n` : "") + `=== REQUEST ===\n${ask}` +
             (calc ? `\n\n(Worked out exactly in code, so use these results as they are: ${calc})` : "") +
@@ -6937,14 +7226,14 @@
           // everything the answer may legitimately draw on, kept whole (not cut to the window) so the answer can be checked against it
           // (nothing to check a puzzle hint or a draft against: neither is meant to be in the page)
           // (nor with a picture attached: what it shows isn't in any text)
-          evidence: (puzzle && !webCtx) || writing || images.length ? null : ((pageOn && page.text) || deep || docs.length || webCtx?.sources?.length) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, ...docs.map((r) => r.text), built.transcript, calc, units, workedOut, scaled, game, earlierWeb].join("\n"), sources: webCtx?.sources || [] } : null,
+          evidence: (puzzle && !webCtx) || writing || images.length ? null : ((pageOn && page.text) || deep || docs.length || webCtx?.sources?.length || memPages) ? { base: [pageOn ? (page.title || "") + "\n" + page.text : "", deep || "", linkTxt, built.ask, ...docs.map((r) => r.text), built.transcript, calc, units, workedOut, scaled, game, earlierWeb, memPages, memFacts].join("\n"), sources: webCtx?.sources || [] } : null,
           messages: [{ role: "user", content: apiContent(built.content, images) }],
         };
       }
       // Only the newest message carries the page and what was found on the web. Each message used to carry its own copy of the page,
       // so a long page went out again with every message of a chat. Keeping it out of the history also keeps the history the same from
       // one message to the next, so Claude's prompt cache can reuse it.
-      const context = [pageBlock, webCtx?.text].filter(Boolean).join("\n\n");
+      const context = [pageBlock, memPages, webCtx?.text].filter(Boolean).join("\n\n");
       const msgs = convo.slice(-24).map((m) => {
         if (m.role === "assistant") return { role: "assistant", content: m.content };
         const own = userText(m, m === lastU);
@@ -6958,7 +7247,7 @@
       // Without the globe the internet is off, unless automatic search is turned on in the settings: then Gemini and Claude get their
       // own search tool with every message and decide for themselves when the web is needed. (Page-link requests use the page's own links.)
       const nativeWeb = isNative() && !searchBroken.has(provider()) && !linkSearch && !webCtx && (forced ? !ownSearch() : autoSearch());
-      return { system: systemPrompt() + leadNote + (forced || nativeWeb ? "" : noWebNote), pageBlock: "", messages: msgs, web: nativeWeb, forceWeb: forced, queryHint: nativeWeb ? queryHint : "" };
+      return { system: systemPrompt() + memNote(false) + leadNote + (forced || nativeWeb ? "" : noWebNote + memWork()), pageBlock: "", messages: msgs, web: nativeWeb, forceWeb: forced, queryHint: nativeWeb ? queryHint : "" };
     }
 
     // ----- messages in the log -----
@@ -7196,6 +7485,7 @@
       ctrl = new AbortController();
       const signal = ctrl.signal;
       const my = ++gen;
+      memFacts = memPages = ""; memSent = []; memFound = []; memJustSaved = null; // nothing from the last answer's memory carries over
       stopped = false; generating = true;
       setBusy(true);
       const prior = opts.resume ? convo.at(-1) : null; // the partial assistant message being continued
@@ -7465,6 +7755,27 @@
               }
             } else if (toldAnswers) puzzleFacts = `The answers given earlier came from the NYT's own puzzle data and are certain: ${toldAnswers}`;
           }
+          // Memory: "remember…", "forget…" and "what do you remember about me?" are done in code; otherwise what it knows about you goes
+          // with the answer, and the pages you spent time on are searched when the question is about something you saw before (or @Memory)
+          memFacts = memPages = ""; memSent = []; memFound = []; memJustSaved = null;
+          let memHit = false;
+          const memCmd = !prior && !direct && !handled && !lastU?.fromSkill && !lastU?.manage ? memCommand(askText) : null;
+          if (memCmd) { lastU.memCmd = true; direct = await memDo(memCmd); }
+          else if (!direct && !handled && useMemory()) {
+            const mem = await memory.read(), sent = memFactsFor(mem, askText, onApple ? 420 : 2400);
+            memFacts = sent.text; memSent = sent.list;
+            if (!prior && (lastU?.memory || MEM_PAST.test(askText))) {
+              const found = memSearch(mem, askText, onApple ? 4 : 8);
+              memFound = found.pages;
+              if (found.pages.length || lastU?.memory) { // (a question that only sounded like it was about the past, with nothing found: no step to show)
+                const st = flow.begin("Searching your memory", { kind: "read", ico: "memory", pill: "Searching your memory" });
+                for (const p of found.pages.slice(0, 3)) st.chip({ url: p.url, label: shortName(p.title, 28) || hostOf(p.url) }).done();
+                st.done(found.pages.length ? `Found ${found.pages.length} page${found.pages.length === 1 ? "" : "s"} in your memory` : "Nothing in your memory matched");
+                memPages = memPagesBlock(found, onApple ? 110 : 260);
+                memHit = found.pages.length > 0;
+              }
+            }
+          } else if (!prior && lastU?.memory && !memoryOn()) block.insertBefore(h("div", { className: "dia-note" }, h("span", { textContent: "Memory is off, so there was nothing to search. " }), h("button", { className: "dia-linkbtn", textContent: "Turn it on", onclick: () => openMemory() })), answerEl);
           const wideLinks = !fromPage && effort() >= 3 && !rawIntent.urls.length && !rawIntent.ord.length && !!searchPage?.links?.length &&
             (intent.textWants || (isLinkHub(searchPage) && (ABOUT_PAGE.test(askText) || /\b(?:what'?s|anything|stories|articles|posts|headlines|news)\b/i.test(askText))));
           if (wideLinks) intent.wants = intent.textWants = true;
@@ -7656,7 +7967,8 @@
             }
           }
           // the globe (web + links) or, without it, the links on the loaded page; the built-in search tool of Gemini/Claude only ever runs with the globe
-          const wantsSearch = !prior && !direct && !handled && !(album && await researchAlbum()) && !/^The hint to give/.test(puzzleFacts) && (canWeb || linkSearch || (!lastU?.fromSkill && !!searchPage?.links?.length));
+          // (found in your memory, and the globe is off: the page's own links aren't what you meant)
+          const wantsSearch = !prior && !direct && !handled && !(album && await researchAlbum()) && !/^The hint to give/.test(puzzleFacts) && (canWeb || linkSearch || (!lastU?.fromSkill && !memHit && !!searchPage?.links?.length));
           // (on a Notion page every model may go on to its subpages: Gemini and Claude can't open a Notion page themselves)
           if (wantsSearch && (linkSearch || !isNative() || (kind === "notion" && !canWeb) || (canWeb && (ownSearch() || searchBroken.has(provider()))))) await runFallback();
           // Gemini/Claude run their own search tool, so first write the query from the whole conversation and hand it over
@@ -7859,12 +8171,21 @@
         if (sources.length) { entry.sources = sources; entry.numbered = !!searchInfo; }
         if (queries.length) entry.queries = queries;
         if (webCtx) entry.webText = (webCtx.full || webCtx.bare || webCtx.text).slice(0, 24000); // kept in memory so Resume doesn't search again, and for questions about what was found
+        // what Memory brought to this answer: the facts it drew on and the pages it found (kept with the chat, so the notice stays)
+        if (!prior) {
+          const askedNow = [...convo].reverse().find((m) => m.role === "user");
+          const facts = memFactsUsed(memSent, askedNow?.label || askedNow?.content || "", acc).map((f) => ({ id: f.id, text: f.text }));
+          const pages = memFound.slice(0, 6).map((p) => ({ url: p.url, title: p.title }));
+          if (facts.length || pages.length || memJustSaved?.length) entry.memUsed = { facts, pages, saved: memJustSaved || [] };
+        }
         blockEntry.set(block, entry);
       }
       block.classList.remove("dia-streaming");
       if (acc && !failed) {
         const srow = sourcesRow(blockEntry.get(block));
         if (srow) block.append(srow);
+        const mu = blockEntry.get(block)?.memUsed;
+        if (mu) block.append(memNotice(block, mu));
         block.append(actionsRow(block, stopped));
         const askedU = [...convo].reverse().find((m) => m.role === "user");
         if (!stopped && !prior && askedU && !askedU.web && !searchesAlone() && offerWeb(askedU, acc, flaggedWeb)) block.append(webOffer(block, askedU));
@@ -7872,7 +8193,246 @@
       setBusy(false);
       fitRoom();
       saveChat();
+      if (acc && !failed && !stopped && !prior) learnFrom([...convo].reverse().find((m) => m.role === "user"), block); // in the background
       if ((!stopped && !failed) || drainAfter) { drainAfter = false; drainQueue(); }
+    }
+
+    // ----- Memory -----
+    async function memDo(cmd) {
+      const where = "under **Memory** in the sidebar's menu (the button next to ✕)";
+      if (!memoryOn()) return IS_PRIVATE ? "Memory isn't used in private windows, so nothing is saved here." : cmd.kind === "remember"
+        ? `Memory is off, so I'll only keep that in mind for this chat. To have me remember things from one chat to the next, turn on Memory ${where}.`
+        : `Memory is off, so I haven't saved anything about you. You can turn it on ${where}.`;
+      if (!memChat) return "Memory is paused in this chat, so I haven't changed anything. Turn it back on with the memory button at the top of the sidebar.";
+      if (cmd.kind === "remember") {
+        const t = memCap(cmd.text.trim().replace(/[.!]+$/, ""));
+        if (MEM_SECRET.test(t)) return "I don't keep passwords, PINs, or card and account numbers in memory.";
+        const saved = await memory.change((d) => memAdd(d, [{ text: t }], "you"));
+        memJustSaved = saved; // the notice under the answer says so, with Undo
+        return saved.length ? `Got it. I'll remember: **${t}**` : `I already remember that: **${t}**`;
+      }
+      if (cmd.kind === "forget") {
+        const gone = await memory.change((d) => { const hits = memMatch(d.facts, cmd.text), ids = new Set(hits.map((f) => f.id)); d.facts = d.facts.filter((f) => !ids.has(f.id)); return hits; });
+        return gone.length ? `Done. I've forgotten:\n\n${gone.map((f) => "- " + f.text).join("\n")}` : `I couldn't find anything about “${cmd.text}” in what I remember about you. Everything I remember is ${where}.`;
+      }
+      if (cmd.kind === "forgetall") return `To forget everything, open Memory ${where} and press **Clear all memory**. I don't wipe it from a chat message.`;
+      if (cmd.kind === "list") {
+        const d = await memory.read(), n = d.pages.length;
+        return (d.facts.length ? `Here's what I remember about you:\n\n${d.facts.map((f) => "- " + f.text).join("\n")}` : "I don't remember anything about you yet. Tell me about yourself, or say “remember that…”.") +
+          (memoryPages() ? `\n\nI also remember ${n} page${n === 1 ? "" : "s"} you've spent time on in the last ${MEM_DAYS} days.` : "") + ` You can see and change all of it ${where}.`;
+      }
+      return "";
+    }
+    // After an answer: lasting facts about you in what you just wrote (never in the answer). Only a message that says something lasting
+    // about you is looked at, the model is asked for at most two facts and told that less is better, and what it suggests is checked
+    // again here (nothing passing, vague or sensitive) before it's kept.
+    async function learnFrom(u, block) {
+      if (!u || u.memCmd || u.fromSkill || u.manage || !useMemory() || activeModel().noModel || !llmReady()) return;
+      const text = String(u.label || u.content || "").trim(), plain = text.replace(/[’‘]/g, "'");
+      if (text.length < 15 || !MEM_ABOUT_ME.test(plain)) return;
+      const c = new AbortController(), timer = setTimeout(() => c.abort(), 30000);
+      try {
+        const known = (await memory.read()).facts.slice(-40);
+        const out = await askOnce(LEARN_SYSTEM, `Already remembered:\n${known.length ? known.map((f, i) => `[${i + 1}] ${f.text}`).join("\n") : "(nothing yet)"}\n\nThe user's message:\n${text.slice(0, 1500)}`, c.signal, true, 500);
+        if (!out.trim() || /^\s*NONE\b/i.test(out) || isRefusal(out) || closed || !useMemory()) return;
+        const found = [];
+        for (const line of out.split("\n")) {
+          const m = line.match(/^\s*[-*•]\s*(?:\[(\d+)\]\s*)?(.+?)\s*$/);
+          if (!m) continue;
+          const t = m[2].replace(/^["“']+|["”']+$/g, "").replace(/[’‘]/g, "'").trim();
+          if (t.length < 8 || t.length > 140 || /^none\b/i.test(t) || memJunk(t)) continue;
+          found.push({ text: t, replaces: m[1] ? known[+m[1] - 1]?.id : null });
+        }
+        if (!found.length) return;
+        const saved = await memory.change((d) => memAdd(d, found.slice(0, 2), "chat"));
+        if (!saved.length || !block?.isConnected) return;
+        const entry = blockEntry.get(block);
+        const notice = block.querySelector(".dia-memx");
+        if (notice) notice._saved(saved);
+        else {
+          if (entry) entry.memUsed = { facts: [], pages: [], saved };
+          block.insertBefore(memNotice(block, entry?.memUsed || { facts: [], pages: [], saved }), block.querySelector(".dia-actions"));
+        }
+        saveChat();
+      } catch (e) { if (e.name !== "AbortError") console.warn("[dia-sidebar] memory: learning", e); }
+      finally { clearTimeout(timer); }
+    }
+    // The memory notice under an answer, as in Dia: "Personalized with memory" when what it remembers shaped the answer, and "Memory
+    // updated" when something was just saved. It opens to show each memory, with Forget (and Undo for what was just saved). It comes in
+    // with a little life: the pill rises, the mark draws itself, two ripples and a few sparks go out from it, and a shimmer crosses the
+    // words. It does so again when something is saved while it's showing. (None of this moves with reduced motion.)
+    function memNotice(block, mu) {
+      const used = () => (mu.facts || []).length + (mu.pages || []).length > 0;
+      const sparks = [0, 1, 2, 3, 4].map((k) => h("i", { className: "dia-memx-spark", style: `--a: ${k * 72 - 90}deg` }));
+      const mark = h("span", { className: "dia-memx-mark" }, icon("memory"), h("i", { className: "dia-memx-ring" }), h("i", { className: "dia-memx-ring dia-memx-ring2" }), ...sparks);
+      const label = h("span", { className: "dia-memx-label" });
+      const head = h("button", { className: "dia-memx-head", type: "button" }, mark, label, icon("chev"));
+      const list = h("div", { className: "dia-memx-list" });
+      const el = h("div", { className: "dia-memx" }, head, list);
+      let playTimer = 0;
+      const play = () => {
+        el.classList.remove("dia-memx-go"); void el.offsetWidth; el.classList.add("dia-memx-go");
+        clearTimeout(playTimer); playTimer = setTimeout(() => el.classList.remove("dia-memx-go"), 2400); // settled: back to plain colours
+      };
+      const paintLabel = () => {
+        const saved = (mu.saved || []).length > 0, upd = (mu.saved || []).some((s) => s.before != null);
+        label.textContent = saved && used() ? "Personalized · Memory updated" : saved ? (upd ? "Memory updated" : "Saved to memory") : "Personalized with memory";
+        head.title = saved ? "See what was saved" : "See what it remembered for this answer";
+      };
+      const row = (lead, text, btnLabel, act, goneLabel, href) => {
+        const t = href ? h("a", { className: "dia-memx-text", textContent: text, title: href, href: "#", onclick: (e) => { e.preventDefault(); openLink(href); } }) : h("span", { className: "dia-memx-text", textContent: text });
+        const r = h("div", { className: "dia-memx-row" }, lead, t);
+        const b = h("button", { className: "dia-mini", type: "button", textContent: btnLabel, onclick: async () => {
+          b.disabled = true;
+          try { await act(); r.classList.add("dia-gone"); b.textContent = goneLabel; } catch { b.disabled = false; }
+        } });
+        r.append(b);
+        return r;
+      };
+      const paintList = () => {
+        const out = [];
+        if ((mu.saved || []).length) {
+          out.push(h("div", { className: "dia-memx-sec", textContent: "Saved just now" }));
+          for (const s of mu.saved) out.push(row(icon("memory"), s.text, "Undo", () => memory.change((d) => {
+            if (s.before == null) { d.facts = d.facts.filter((f) => f.id !== s.id); return; }
+            const f = d.facts.find((x) => x.id === s.id);
+            if (f) f.text = s.before;
+          }), "Undone"));
+        }
+        if ((mu.facts || []).length || (mu.pages || []).length) out.push(h("div", { className: "dia-memx-sec", textContent: "Used for this answer" }));
+        for (const f of mu.facts || []) out.push(row(icon("memory"), f.text, "Forget", () => memory.change((d) => { d.facts = d.facts.filter((x) => x.id !== f.id); }), "Forgotten"));
+        for (const p of mu.pages || []) out.push(row(h("img", { src: "page-icon:" + p.url, onerror: (e) => e.target.replaceWith(icon("page")) }), p.title || hostOf(p.url), "Forget",
+          () => memory.change((d) => { d.pages = d.pages.filter((x) => x.url !== p.url); }), "Forgotten", p.url));
+        out.push(h("div", { className: "dia-memx-foot" }, h("button", { className: "dia-mini", type: "button", textContent: "Manage memory", onclick: () => openMemory() })));
+        list.replaceChildren(...out);
+      };
+      head.addEventListener("click", () => {
+        const open = el.classList.toggle("dia-open");
+        head.setAttribute("aria-expanded", String(open));
+        if (open) paintList();
+      });
+      head.setAttribute("aria-expanded", "false");
+      // something saved after the answer (what it learned from your message): the notice says so, and comes alive again
+      el._saved = (saved) => {
+        mu.saved = [...(mu.saved || []), ...saved];
+        paintLabel();
+        if (el.classList.contains("dia-open")) paintList();
+        play();
+      };
+      paintLabel();
+      if (!block.classList.contains("dia-noanim")) play(); // (a chat reopened from history shows it as it was, without the show)
+      return el;
+    }
+    // the switch in the header: shown while Memory is on; off means this chat neither uses nor adds to it
+    function refreshMemory() {
+      if (!memBtnEl) return;
+      memBtnEl.hidden = !memoryOn();
+      memBtnEl.classList.toggle("dia-off", !memChat);
+      memBtnEl.title = memChat ? "Memory is on: answers can use what it remembers about you. Click to leave it out of this chat" : "This chat doesn't use or add to memory. Click to turn it back on";
+      memBtnEl.setAttribute("aria-pressed", String(memChat));
+    }
+    function toggleMemChat() {
+      memChat = !memChat;
+      if (!memChat) memAsk = false;
+      refreshMemory(); renderPills();
+      flashNote(memChat ? "Memory is back on for this chat." : "This chat won't use or add to memory.");
+    }
+    // Memory, as a sheet: the switch, what it remembers about you, the pages you spent time on, and the sites it never keeps
+    async function openMemory() {
+      const q = h("input", { type: "text", placeholder: "Search memory" });
+      const body = h("div", { className: "dia-sheet-body dia-mem" });
+      openSheet("Memory", h("div", { className: "dia-search" }, icon("search"), q), body);
+      let d = await memory.read(), shown = 60, form = null;
+      const sheet = sheetEl;
+      const redo = async (fn) => { await memory.change(fn); d = await memory.read(); if (sheetEl === sheet) paint(); };
+      const btn = (ico, title, fn) => h("button", { className: "dia-icon", title, onclick: (e) => { e.stopPropagation(); fn(); } }, icon(ico));
+      const sec = (label, ...extra) => h("div", { className: "dia-mem-sec" }, h("div", { className: "dia-menu-sep", textContent: label }), ...extra);
+      const check = (label, on, change, disabled) => {
+        const box = h("input", { type: "checkbox", checked: on, disabled: !!disabled });
+        box.addEventListener("change", () => change(box.checked));
+        return h("label", { className: "dia-check" }, box, h("span", { textContent: label }));
+      };
+      const setBool = (k, v) => { // a checkbox in Sine's settings is a real boolean (one saved as text is replaced)
+        try { Services.prefs.setBoolPref(PREF + k, v); } catch { try { Services.prefs.clearUserPref(PREF + k); Services.prefs.setBoolPref(PREF + k, v); } catch {} }
+      };
+      const blockSite = (host) => {
+        const site = memSite(host), n = d.pages.filter((p) => memBlocked(hostOf(p.url), [site])).length;
+        const at = Services.wm.getMostRecentWindow("navigator:browser") || window;
+        if (!Services.prompt.confirm(at, `Never remember ${site}?`, n ? `This also forgets the ${n} page${n === 1 ? "" : "s"} it remembers from ${site}.` : `Pages on ${site} won't be kept from now on.`)) return;
+        redo((m) => { if (!m.blocked.includes(site)) m.blocked.push(site); m.pages = m.pages.filter((p) => !memBlocked(hostOf(p.url), [site])); });
+      };
+      const factForm = (f) => {
+        const ta = h("textarea", { value: f?.text || "", placeholder: f ? "" : "One per line, like “I'm vegetarian” or “I prefer short answers”. You can paste a list from another assistant." });
+        ta.style.minHeight = f ? "60px" : "90px";
+        const save = h("button", { className: "dia-btn dia-primary", textContent: "Save", onclick: async () => {
+          const lines = ta.value.split("\n").map((s) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter((s) => s.length >= 3 && !MEM_SECRET.test(s));
+          form = null;
+          if (f) await redo((m) => { const x = m.facts.find((y) => y.id === f.id); if (!x) return; if (lines[0]) { x.text = memCap(lines[0]); x.ts = Date.now(); } else m.facts = m.facts.filter((y) => y.id !== f.id); });
+          else if (lines.length) await redo((m) => memAdd(m, lines.slice(0, 100).map((text) => ({ text })), "you"));
+          else paint();
+        } });
+        const el = h("div", { className: "dia-form" }, ta, h("div", { className: "dia-edit-row" }, h("button", { className: "dia-btn", textContent: "Cancel", onclick: () => { form = null; paint(); } }), save));
+        setTimeout(() => ta.focus(), 0);
+        return el;
+      };
+      const paint = () => {
+        const t = q.value.trim().toLowerCase(), has = (...s) => !t || s.some((x) => String(x || "").toLowerCase().includes(t));
+        const on = memoryOn(), out = [];
+        const top = h("div", { className: "dia-form" },
+          check("Remember things about me", on, (v) => { setBool("memory", v); setTimeout(paint, 0); }, IS_PRIVATE),
+          h("div", { className: "dia-mem-intro", textContent: IS_PRIVATE ? "Memory isn't used in private windows." :
+            "What you tell it about yourself and the pages you spend time on, so answers can fit you. It's kept on this computer, and goes to your model only with a message you send." }));
+        if (on) top.append(check("Remember pages I spend time on", bool("memorypages", true), (v) => setBool("memorypages", v)),
+          h("div", { className: "dia-mem-intro", textContent: "Only pages that hold your attention, and only their title and a short description. Never front pages, feeds or search results, banking, health, email, messages, sign-in or checkout pages, or private windows." }));
+        if (IS_PRIVATE) { body.replaceChildren(top); return; } // nothing from Memory is shown or changed in a private window
+        if (!t) out.push(top);
+        if (!on && (d.facts.length || d.pages.length) && !t) out.push(h("div", { className: "dia-note", textContent: "Memory is off: what's saved below isn't used, and stays until you clear it." }));
+        // what it remembers about you
+        const facts = d.facts.filter((f) => has(f.text)).reverse();
+        out.push(sec("About you", ...(form === "new" ? [] : [h("button", { className: "dia-mini", textContent: "＋ Add", onclick: () => { form = "new"; paint(); } })])));
+        if (form === "new") out.push(factForm(null));
+        for (const f of facts) {
+          if (form === f.id) { out.push(factForm(f)); continue; }
+          out.push(h("div", { className: "dia-row-item dia-mem-fact", title: "Click to edit", onclick: () => { form = f.id; paint(); } },
+            h("div", { className: "dia-row-main" }, h("div", { className: "dia-row-title", textContent: f.text }), h("div", { className: "dia-row-sub", textContent: `${f.from === "you" ? "Added by you" : "From a chat"} · ${timeAgo(f.ts)}` })),
+            btn("trash", "Forget this", () => redo((m) => { m.facts = m.facts.filter((x) => x.id !== f.id); }))));
+        }
+        if (!facts.length && form !== "new") out.push(h("div", { className: "dia-note", textContent: t ? "Nothing matches." : on ? "Nothing yet. Tell it about yourself in a chat, say “remember that…”, or add something here." : "Nothing saved." }));
+        // the pages you spent time on, by day
+        const pages = d.pages.filter((p) => has(p.title, p.url, p.summary, p.site));
+        if (pages.length || bool("memorypages", true)) {
+          out.push(sec(`Pages you spent time on${pages.length ? ` (${pages.length})` : ""}`));
+          let day = "";
+          for (const p of pages.slice(0, shown)) {
+            const dd = memDay(p.last);
+            if (dd !== day) { day = dd; out.push(h("div", { className: "dia-mem-day", textContent: dd })); }
+            out.push(h("div", { className: "dia-row-item", title: p.summary || p.url, onclick: () => openLink(p.url) },
+              h("img", { className: "dia-pk-fav", src: "page-icon:" + p.url, onerror: (e) => e.target.replaceWith(icon("page")) }),
+              h("div", { className: "dia-row-main" }, h("div", { className: "dia-row-title", textContent: p.title }), h("div", { className: "dia-row-sub", textContent: `${p.site || hostOf(p.url)} · ${memClock(p.last)}${p.secs >= 60 ? ` · ${Math.round(p.secs / 60)} min` : ""}${p.n > 1 ? ` · ${p.n} visits` : ""}` })),
+              btn("block", `Never remember ${memSite(hostOf(p.url))}`, () => blockSite(hostOf(p.url))),
+              btn("trash", "Forget this page", () => redo((m) => { m.pages = m.pages.filter((x) => x.url !== p.url); }))));
+          }
+          if (pages.length > shown) out.push(h("button", { className: "dia-mini", textContent: `Show more (${pages.length - shown})`, onclick: () => { shown += 120; paint(); } }));
+          if (!pages.length) out.push(h("div", { className: "dia-note", textContent: t ? "No pages match." : on && bool("memorypages", true) ? `Pages that hold your attention for ${MEM_DWELL} seconds show up here. A brief visit is kept for ${MEM_BRIEF_DAYS} days, a page you spend a while on or come back to for ${MEM_DAYS}.` : "No pages saved." }));
+        }
+        // sites it never keeps
+        if (!t) {
+          const here = srcUrl() ? hostOf(srcUrl()) : "", hereSite = here && memWorthy(srcUrl(), d.blocked) ? memSite(here) : "";
+          if (d.blocked.length || (on && hereSite)) out.push(sec("Sites it never remembers"));
+          for (const b of d.blocked) out.push(h("div", { className: "dia-row-item", onclick: () => {} },
+            icon("block"), h("div", { className: "dia-row-main" }, h("div", { className: "dia-row-title", textContent: b })),
+            btn("close", "Allow again", () => redo((m) => { m.blocked = m.blocked.filter((x) => x !== b); }))));
+          if (on && hereSite) out.push(h("button", { className: "dia-mini", textContent: `Never remember ${hereSite}`, onclick: () => blockSite(here) }));
+          if (d.facts.length || d.pages.length) out.push(h("div", { className: "dia-mem-foot" }, h("button", { className: "dia-mini", textContent: "Clear all memory", onclick: () => {
+            const at = Services.wm.getMostRecentWindow("navigator:browser") || window;
+            if (Services.prompt.confirm(at, "Clear all memory?", "This forgets everything it remembers about you and every page it kept. Sites you opted out of stay opted out.")) redo((m) => { m.facts = []; m.pages = []; });
+          } })));
+        }
+        body.replaceChildren(...out);
+      };
+      q.addEventListener("input", () => { shown = 60; paint(); });
+      q.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeSheet(); focusInput(); } });
+      paint();
     }
 
     // ■ stops generating and keeps what was already written (Resume continues it). With sendNext, the
@@ -7976,7 +8536,7 @@
         label = label || (q ? `${sk.name}: ${q}` : sk.name);
         q = q ? `${base}\n\nUser's additional input: ${q}` : base;
       } else if (!q) q = "Explain this.";
-      return { q, label: label || q, raw: opts.text !== undefined ? "" : input.value.trim(), skill: sk, fromSkill: !!sk || !!opts.label, refs, formats, manage, web: webOn || !!opts.web, usePage: usePage && !!srcUrl() };
+      return { q, label: label || q, raw: opts.text !== undefined ? "" : input.value.trim(), skill: sk, fromSkill: !!sk || !!opts.label, refs, formats, manage, memory: memAsk, web: webOn || !!opts.web, usePage: usePage && !!srcUrl() };
     }
     function submit(opts = {}) {
       if (activeModel().noModel) { if (!sheetEl) openOnboarding("pick"); return; } // nothing to chat with yet: set one up first
@@ -8001,7 +8561,7 @@
       if (opts.text === undefined) { input.value = ""; autosize(); }
       // the composer empties (snapshot keeps the old ones), except the page you're on: it stays attached until you remove it,
       // so a third or fourth question about the page (or a game you're playing) still sees it, re-read fresh each time
-      refs = refs.filter((r) => r.pageSource); skill = null; formats = []; manage = false;
+      refs = refs.filter((r) => r.pageSource); skill = null; formats = []; manage = false; memAsk = false;
       closePop(); closePicker();
       if (busy) { queue.push(snap); renderQueue(); renderPills(); return; }
       dispatch(snap);
@@ -8011,7 +8571,7 @@
       const firstMessage = !started;
       const pageAtt = firstMessage && snap.usePage ? pageData() : null;
       started = true;
-      const entry = { role: "user", content: snap.q, label: snap.label, refs: snap.refs, formats: snap.formats.map((f) => f.id), manage: snap.manage, web: snap.web, fromSkill: snap.fromSkill, pageContext: firstMessage ? !!snap.usePage : undefined };
+      const entry = { role: "user", content: snap.q, label: snap.label, refs: snap.refs, formats: snap.formats.map((f) => f.id), manage: snap.manage, memory: snap.memory, web: snap.web, fromSkill: snap.fromSkill, pageContext: firstMessage ? !!snap.usePage : undefined };
       // a follow-up that plainly isn't about the attached page is answered without it (the card stays attached for the next one).
       // Skills, selected text and the first message (which has its own page switch) always keep the page.
       if (!firstMessage && page && !page.none && snap.refs.some((r) => r.pageSource) && !snap.fromSkill && !snap.refs.some((r) => r.kind === "text")) {
@@ -8047,7 +8607,7 @@
         page: page && !page.none ? { title: page.title, url: page.url, text: page.text.slice(0, 20000), links: (page.links || []).slice(0, 60).map((l) => ({ ...l, ctx: (l.ctx || "").slice(0, 140) })), youtube: !!page.youtube, seconds: page.seconds, chapters: page.chapters } : null,
         msgs: convo.map((m) => m.role === "user"
           ? { role: "user", content: m.content, label: m.label, formats: m.formats, refs: (m.refs || []).map(strip), pageContext: m.pageContext }
-          : { role: "assistant", content: m.content, sources: m.sources, queries: m.queries, numbered: m.numbered }),
+          : { role: "assistant", content: m.content, sources: m.sources, queries: m.queries, numbered: m.numbered, memUsed: m.memUsed }),
       });
     }
     // the old conversation fades out and the new one fades in, as one piece (its messages don't each animate in again)
@@ -8082,6 +8642,7 @@
         blockEntry.set(block, m);
         const srow = sourcesRow(m);
         if (srow) block.append(srow);
+        if (m.memUsed) block.append(memNotice(block, m.memUsed));
         block.append(actionsRow(block, !!m.partial));
         logEl.append(block);
       }
@@ -8274,7 +8835,8 @@
       closeHMenu();
       showHMenu("layout", ".dia-layout", "dia-lmenu",
         menuChoice("history", "Chat history", "Search, reopen, or delete saved chats", () => openHistory()),
-        menuChoice("spark", "Skills", "Choose or edit saved prompts", () => openSkills()));
+        menuChoice("spark", "Skills", "Choose or edit saved prompts", () => openSkills()),
+        menuChoice("memory", "Memory", IS_PRIVATE ? "Not used in private windows" : memoryOn() ? "What it remembers about you and pages you've read" : "Off. Have it remember you and what you've read", () => openMemory()));
     }
 
     // ----- effort slider: how much work the model puts into an answer -----
@@ -8605,6 +9167,7 @@
       page = null; convo = []; refs = []; queue = []; started = false; generating = false; trail = []; puzzleFacts = toldAnswers = "";
       webOfferAt = -99; webNoThanks = 0; webTurnedOff = false;
       chatId = null; chatTitle = ""; pageRefPromoted = false; usePage = !!srcUrl() && bool("attachpage", true); skill = null; formats = []; manage = false; webOn = false;
+      memChat = true; memAsk = false; memFacts = memPages = ""; refreshMemory(); // memory paused for one chat comes back with the next
       closePop(); closePicker(); closeHMenu(); closeSheet(); clearNote(); clearWebStatus();
       if (input) { input.value = ""; autosize(); }
       logEl.replaceChildren();
@@ -8661,7 +9224,8 @@
           h("button", { className: "dia-icon dia-new", title: "New chat", onclick: () => swapLog(() => newChat()) }, icon("new")),
           modelBtnEl),
         h("div", { className: "dia-head-right" },
-          h("button", { className: "dia-icon dia-layout", title: "Chat history and Skills", onclick: (e) => { e.stopPropagation(); openHeaderMenu(); } }, icon("sidebar"), icon("chevs")),
+          memBtnEl = h("button", { className: "dia-icon dia-membtn", onclick: () => toggleMemChat() }, icon("memory")),
+          h("button", { className: "dia-icon dia-layout", title: "Chat history, Skills and Memory", onclick: (e) => { e.stopPropagation(); openHeaderMenu(); } }, icon("sidebar"), icon("chevs")),
           h("button", { className: "dia-icon dia-close", title: `Hide (${SHORTCUT}), your chat is kept for this tab`, onclick: () => dismiss() }, icon("close"))));
       refreshModel();
       logEl = h("div", { className: "dia-log" });
@@ -8810,7 +9374,7 @@
     }
 
     self = {
-      open, sync, dismiss, restore, close, onNav, refreshAttach, applyAttachPref, refreshModel, addRef, startOnboarding: () => openOnboarding(),
+      open, sync, dismiss, restore, close, onNav, refreshAttach, applyAttachPref, refreshModel, refreshMemory, addRef, startOnboarding: () => openOnboarding(),
       has: (t) => isMember(t),
       get src() { return src; },
       get visible() { return !!panel && !panel.hidden && !userHidden; }, // (still on screen while sliding out, but not "open")
@@ -8894,7 +9458,7 @@
       if (window === Services.wm.getMostRecentWindow("navigator:browser")) ensureSession()?.startOnboarding(); // shows at once when a page is open, else on the next open
     } catch (e) { console.warn("[dia-sidebar] run setup again", e); }
   }
-  const onSelect = () => { syncAll(); setTimeout(syncAll, 120); setTimeout(syncAll, 450); };
+  const onSelect = () => { syncAll(); setTimeout(syncAll, 120); setTimeout(syncAll, 450); memWatch(); };
   const onTabClose = (e) => sessions.get(e.target)?.close(true);
   const onResize = () => syncAll();
 
@@ -8911,8 +9475,9 @@
         return;
       }
       if (/\.(?:appleengine|afmautostart|server|apikey)$/.test(data)) afmOkAt = 0; // how Apple Intelligence is reached has changed: look again
-      syncAll(); sessions.forEach((s) => { s.refreshAttach(); s.refreshModel(); }); applyUrlbarPref();
+      syncAll(); sessions.forEach((s) => { s.refreshAttach(); s.refreshModel(); s.refreshMemory(); }); applyUrlbarPref();
       if (data === PREF + "attachpage") sessions.forEach((s) => s.applyAttachPref());
+      if (data === PREF + "memory" || data === PREF + "memorypages") memWatch();
     } catch (e) { console.warn("[dia-sidebar] settings", e); }
   } };
   try { Services.prefs.addObserver(PREF, prefObserver); } catch (e) { console.warn("[dia-sidebar] settings observer", e); }
@@ -8924,11 +9489,106 @@
         if (!webProgress.isTopLevel) return;
         const tab = gBrowser.getTabForBrowser(browser);
         sessions.get(tab)?.onNav(); // includes YouTube's in-page (same-document) video switches
-        if (tab === gBrowser.selectedTab) syncAll(); // leaving for a new tab / internal page hides the sidebar
+        if (tab === gBrowser.selectedTab) { syncAll(); memWatch(); } // leaving for a new tab / internal page hides the sidebar
       } catch (e) { console.warn("[dia-sidebar] location listener", e); }
     },
   };
   gBrowser.addTabsProgressListener(progressListener);
+
+  // ---------- Memory: the pages you spend time on ----------
+  // A page counts once it has been the tab in front for a few seconds, not on the way past it. Its title, its own description and its
+  // opening lines are read here, and nothing is sent anywhere. Pages with a password box are left out, like sign-in pages.
+  const MEMO_MSG = "dia-sidebar:memo";
+  function memoInContent() {
+    const d = content.document, meta = (s) => d.querySelector(s)?.getAttribute("content")?.replace(/\s+/g, " ").trim() || "";
+    let text = "", pw = false;
+    try {
+      const root = d.querySelector("article") || d.querySelector("main, [role=main]") || d.body;
+      text = [...(root?.querySelectorAll("p") || [])].slice(0, 60).map((p) => p.textContent.replace(/\s+/g, " ").trim()).filter((t) => t.length > 60).slice(0, 4).join("\n").slice(0, 1500);
+    } catch {}
+    try { pw = !!d.querySelector("input[type=password]"); } catch {}
+    sendAsyncMessage("dia-sidebar:memo", {
+      url: d.location.href, title: d.title, pw, text,
+      desc: meta('meta[name="description"]') || meta('meta[property="og:description"]') || meta('meta[name="twitter:description"]'),
+      site: meta('meta[property="og:site_name"]'),
+    });
+  }
+  function memRead(b) {
+    return new Promise((resolve) => {
+      let mm = null, timer = 0;
+      try { mm = b.messageManager; } catch {}
+      if (!mm) { resolve(null); return; }
+      const done = (v) => { clearTimeout(timer); try { mm.removeMessageListener(MEMO_MSG, on); } catch {} resolve(v); };
+      const on = (m) => done(m.data);
+      timer = setTimeout(() => done(null), 3000);
+      try {
+        mm.addMessageListener(MEMO_MSG, on);
+        mm.loadFrameScript("data:application/javascript;charset=utf-8," + encodeURIComponent(`(${memoInContent.toString()})()`), false);
+      } catch { done(null); }
+    });
+  }
+  const memSummary = (d) => {
+    const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
+    let s = clean(d.desc);
+    if (s.length < 50) { const t = clean(d.text), sents = t.match(/[^.!?]+[.!?]+/g) || (t ? [t] : []); s = sents.slice(0, 2).join(" ").trim() || s; }
+    return s.length > 280 ? s.slice(0, 280).replace(/\s+\S*$/, "") + "…" : s;
+  };
+  // The page in front and how long it has had your attention. A second only counts while this window is the active one and you've
+  // used the keyboard or mouse in the last minute, so a tab left open while you're away earns nothing.
+  let memCur = null; // { b, key, secs, done, savedAt, busy, timer }
+  const memSeen = new Map(); // page -> when this window last kept it (coming back within 10 minutes isn't another visit)
+  const memIdle = (() => { try { return Cc["@mozilla.org/widget/useridleservice;1"].getService(Ci.nsIUserIdleService); } catch { return null; } })();
+  const memAttending = () => { try { return Services.focus.activeWindow === window && (!memIdle || memIdle.idleTime < 60000); } catch { return true; } };
+  function memWatch() {
+    try {
+      const b = gBrowser.selectedBrowser, url = b?.currentURI?.spec || "", key = !stale() && memoryPages() && memWorthy(url) ? memKey(url) : "";
+      if (memCur && memCur.b === b && memCur.key === key) return; // the same page (a #hash that changed): keep counting
+      memLeave();
+      if (!key) return;
+      memCur = { b, key, secs: 0, done: false, savedAt: -1, busy: false, timer: setInterval(memTick, 1000) };
+    } catch (e) { console.warn("[dia-sidebar] memory", e); }
+  }
+  function memTick() {
+    const c = memCur;
+    if (!c) return;
+    if (stale() || !memoryPages() || gBrowser.selectedBrowser !== c.b) { memLeave(); return; }
+    if (!memAttending()) return;
+    c.secs++;
+    if (!c.done && !c.busy && c.secs >= MEM_DWELL) memKeep(c);
+  }
+  // leaving a page that was kept: the time spent on it since is added (it decides how long the page is kept, and ranks it in searches)
+  function memLeave() {
+    const c = memCur;
+    memCur = null;
+    if (!c) return;
+    clearInterval(c.timer);
+    const extra = c.savedAt >= 0 ? c.secs - c.savedAt : 0;
+    if (extra >= 5) memory.change((m) => { const p = m.pages.find((x) => x.url === c.key); if (p) p.secs = Math.min(36000, (p.secs || 0) + extra); }).catch(() => {});
+  }
+  async function memKeep(c) {
+    c.busy = true;
+    try {
+      const b = c.b;
+      if (memKey(b.currentURI?.spec || "") !== c.key) { c.done = true; return; }
+      if (b.webProgress?.isLoadingDocument && c.secs < MEM_DWELL + 20) return; // still loading: looked at again next second
+      const d = await memRead(b);
+      c.done = true; // one look per visit, whatever it finds
+      if (!d || d.pw || memKey(d.url || "") !== c.key) return;
+      const title = shortName(tidyTitle(d.title || b.contentTitle || ""), 140), summary = memSummary(d);
+      if (memThin(c.key, title, summary, d.text)) return; // a front page, a feed, an error page, or next to no text
+      const now = Date.now(), again = now - (memSeen.get(c.key) || 0) < 10 * 60000, secs = c.secs;
+      memSeen.set(c.key, now);
+      await memory.change((m) => {
+        if (!memWorthy(c.key, m.blocked)) return;
+        const i = m.pages.findIndex((p) => p.url === c.key), old = i >= 0 ? m.pages.splice(i, 1)[0] : null;
+        m.pages.unshift(old ? { ...old, title, summary: summary || old.summary, site: d.site || old.site || "", last: now, n: (old.n || 1) + (again ? 0 : 1), secs: (old.secs || 0) + secs }
+          : { url: c.key, title, site: d.site || "", summary, ts: now, last: now, n: 1, secs });
+      });
+      c.savedAt = secs;
+    } catch (e) { console.warn("[dia-sidebar] memory: keeping a page", e); }
+    finally { c.busy = false; }
+  }
+  memWatch(); // the page that is already open when the window starts
   const onTabAttr = (e) => sessions.get(e.target)?.refreshAttach();
   gBrowser.tabContainer.addEventListener("TabAttrModified", onTabAttr);
 
@@ -9019,6 +9679,7 @@
       try { Services.prefs.removeObserver(PREF, prefObserver); } catch {}
       try { Services.prefs.removeObserver("zen.tabs.vertical", prefObserver); } catch {}
       if (btnTimer) clearInterval(btnTimer);
+      memLeave();
       urlBtn?.remove();
       styleEl.remove();
       dock?.remove();
