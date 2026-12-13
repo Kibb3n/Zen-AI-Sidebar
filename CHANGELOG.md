@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.15.0
+
+**See how much you've used**
+- **Under each cloud model in the model menu,** the sidebar shows what it has sent that model today: "3 requests today · 4.5K tokens". The tokens are the ones each reply reports, so they're exact. A Gemini day ends at midnight Pacific time, when Google resets its daily limits. Other providers use your own midnight.
+- **How close you are to the limit.** No provider lets an API key look up its remaining quota: Gemini sends no rate-limit headers, and Google has no API for it. But Google's quota errors state the limit that ran out, and the sidebar remembers it. From then on the menu shows "17 of 20 requests today" with a bar, which turns amber near the limit and red at it, with how long until the limit resets.
+- **Models your key can't use are marked.** A model Google gives your key no quota for, such as one the free tier doesn't include, shows "Not in your free tier" in red after the first refusal. The mark goes as soon as the model answers, for example after you turn on billing.
+- **Newest Flash, Flash-Lite and Pro** show the model they actually used ("gemini-3.8-flash: …"), and the quota it shares with any other entry for that model.
+- **Gemini usage and limits** in the model menu opens Google's own figures in AI Studio, which include other apps using the same key. The sidebar can only count what it sends itself.
+- Apple Intelligence and models on your own computer or network aren't counted. Claude reports its tokens; for OpenAI and other compatible servers, tokens are counted when the server reports them, and requests always.
+- The counts are kept in `dia-sidebar-usage.json` in your profile folder, with a fingerprint of each key and never the key itself.
+
 ## 1.14.1
 
 - **Newest Flash-Lite works again.** It picked the newest model with "flash-lite" in its name, which is now `gemini-3.8-flash-lite-tts`, a text-to-speech model. That model turns down the instructions every chat sends, so each message failed with "Developer instruction is not enabled for this model". Newest Flash, Flash-Lite and Pro now only pick models that can chat, and skip speech, image and transcription models. Newest Flash could also fall back to a speech model when its first choice was busy.

@@ -15,7 +15,7 @@
   const MAX_CHARS = 24000;
   const PAGE_MAX = 160000; // how much of a page, a PDF or a file is kept; what goes to the model is picked from it to fit the question
   const MAX_REFS = 12;
-  const VERSION = "1.14.1";
+  const VERSION = "1.15.0";
   const DEFAULT_PROMPT = "Summarize this page into concise bullet points.";
   const SYSTEM =
     "You are an AI assistant living in a sidebar next to the web page the user is viewing. " +
@@ -101,6 +101,7 @@
     "Only use ids from the list. Never close pinned tabs. The user will review and confirm before anything happens.";
 
   const ICONS = {
+    gauge: "M2.5 11.5a5.5 5.5 0 1 1 11 0M8 11.5l2.6-3.2",
     chat: "M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.5V11H4.5A1.5 1.5 0 0 1 3 9.5z",
     new: "M7 3H4.5A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13h7a1.5 1.5 0 0 0 1.5-1.5V9M11.3 2.7l2 2L8 10l-2.7.7L6 8z",
     close: "M4 4l8 8M12 4l-8 8",
@@ -579,6 +580,15 @@
   .dia-menu-rule { height: 1px; margin: 4px 6px; background: var(--line); }
   .dia-hmenu.dia-mmenu { right: auto; left: 12px; width: min(330px, calc(100% - 24px)); max-height: calc(100% - 70px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .dia-menu-choice-sub { color: var(--mute); font-size: 12px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* today's usage under a cloud model in the model menu */
+  .dia-usage { --warn: light-dark(#a85d00, #f2b55a); display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+  .dia-usage-line { color: var(--mute); font-size: 11.5px; line-height: 1.35; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dia-usage-line.dia-u-warn { color: var(--warn); }
+  .dia-usage-line.dia-u-full { color: var(--danger); white-space: normal; }
+  .dia-usage-bar { display: block; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .dia-usage-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .dia-usage-fill.dia-u-warn { background: var(--warn); }
+  .dia-usage-fill.dia-u-full { background: var(--danger); }
   .dia-head .dia-layout.dia-open { background: var(--soft); color: var(--fg); }
 
   /* history / skills sheet */
@@ -1515,7 +1525,81 @@
     };
     return { read, change };
   })();
-  const memNorm = (s) => String(s || "").toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+
+  // ---------- Usage: what the sidebar has sent each cloud model today (shown in the model menu) ----------
+  // An API key can't ask how much of its quota is left: Gemini sends no rate-limit headers and Google has no API for it. So the sidebar
+  // counts the requests it sends and the tokens each reply reports, per model and key (only a fingerprint of the key is kept). A Gemini
+  // day ends at midnight Pacific time, when Google's daily limits reset; other providers use your own midnight. A limit is shown only
+  // once the provider has stated it: Google's quota errors say "limit: N" for the quota that ran out, and "limit: 0" for a model the
+  // key's plan doesn't include. Apple Intelligence and servers on your own computer or network aren't counted. In dia-sidebar-usage.json.
+  const USAGE_FILE = "dia-sidebar-usage.json", PACIFIC = "America/Los_Angeles";
+  const GEMINI_USAGE_URL = "https://aistudio.google.com/rate-limit?timeRange=last-28-days"; // Google's own figures, other apps included
+  const dayOf = (type) => new Intl.DateTimeFormat("en-CA", { timeZone: type === "gemini" ? PACIFIC : undefined, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  // how long until Google's daily limits reset (midnight Pacific time)
+  const untilPacificMidnight = () => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: PACIFIC, hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+    return 864e5 - ((Number(p.hour) * 60 + Number(p.minute)) * 60 + Number(p.second)) * 1000;
+  };
+  const fnv = (s) => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 0x01000193); return (x >>> 0).toString(16); };
+  // the quota a request counts against: the provider, the key (for an OpenAI-compatible server, its address and key), and the model
+  const usageScope = (m) => `${m.type || "openai"}:${fnv(m.type === "gemini" || m.type === "anthropic" ? String(m.key || "").trim() : `${normBase(m.base)} ${String(m.key || "").trim()}`)}`;
+  const usageCounted = (m) => !!m && !m.builtin && !m.noModel && !LOCAL_RE.test(m.base || "");
+  const exactModel = (m) => String(m.model || "").trim().replace(/^models\//, "");
+  const usage = (() => {
+    const file = () => PathUtils.join(PathUtils.profileDir, USAGE_FILE);
+    const tidy = (o) => {
+      o = o && typeof o === "object" ? o : {};
+      const models = {}, limits = {};
+      // only today's counts are kept; "no quota for this model" is forgotten after a week, or as soon as the model answers
+      for (const [k, u] of Object.entries(o.models || {})) if (u && u.day === dayOf(k.split(":")[0])) models[k] = u;
+      for (const [k, l] of Object.entries(o.limits || {})) {
+        if (!l || typeof l !== "object") continue;
+        const keep = { ...l };
+        if (!(keep.zero > Date.now() - 7 * 864e5)) delete keep.zero;
+        if (keep.zero || keep.rpd > 0) limits[k] = keep;
+      }
+      return { v: 1, models, limits };
+    };
+    let cache = tidy(null), chain = Promise.resolve();
+    const read = async () => { try { cache = tidy(await IOUtils.readJSON(file())); } catch { cache = tidy(cache); } return cache; };
+    // every change reads the file again first, so two windows counting at once don't undo each other
+    const change = (fn) => {
+      chain = chain.then(async () => {
+        const d = await read();
+        fn(d);
+        cache = tidy(d);
+        await IOUtils.writeJSON(file(), cache, { tmpPath: file() + ".tmp" });
+      }).catch((e) => console.warn("[dia-sidebar] save usage", e));
+    };
+    const today = (d, k, type) => (d.models[k] ||= { day: dayOf(type), req: 0, in: 0, out: 0, via: [] });
+    return {
+      now: () => tidy(cache), // without reading the file again: other windows' requests show up after read()
+      read,
+      // one request the provider accepted, with the tokens its reply reported
+      add(m, modelId, tok) {
+        if (!usageCounted(m) || !modelId) return;
+        const k = `${usageScope(m)}:${modelId}`;
+        change((d) => {
+          const u = today(d, k, m.type);
+          u.req++; u.in += tok.in || 0; u.out += tok.out || 0;
+          if (!u.via.includes(m.id)) u.via.push(m.id);
+          if (d.limits[k]) delete d.limits[k].zero; // it answered, so the key has quota for it after all (billing turned on, say)
+        });
+      },
+      // a quota error from Google: the limits it states. Today's requests reached the daily limit, whatever else used this key.
+      limit(m, modelId, q) {
+        if (!usageCounted(m) || !modelId || !q) return;
+        const k = `${usageScope(m)}:${modelId}`;
+        change((d) => {
+          const l = (d.limits[k] ||= {});
+          if (q.zero) { l.zero = Date.now(); l.free = !!q.free; }
+          if (q.rpd > 0) { l.rpd = q.rpd; const u = today(d, k, m.type); u.req = Math.max(u.req, q.rpd); }
+        });
+      },
+    };
+  })();
+  usage.read();
+  const memNorm =(s) => String(s || "").toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
   const memSame = (a, b) => {
     const x = new Set(memNorm(a).split(" ")), y = new Set(memNorm(b).split(" "));
     let n = 0;
@@ -2605,8 +2689,11 @@
     const violations = details.flatMap((d) => (Array.isArray(d?.violations) ? d.violations : []));
     const ids = violations.map((v) => `${v.quotaId || ""} ${v.quotaMetric || ""} ${v.description || ""}`).join(" ") + " " + msg;
     const delay = parseFloat(details.find((d) => /RetryInfo$/.test(d?.["@type"] || ""))?.retryDelay);
+    // "* Quota exceeded for metric: …_requests, limit: 20, model: …, description: Generate content requests per day limit exceeded…"
+    const rpd = [...msg.matchAll(/metric:\s*\S*requests\S*,\s*limit:\s*(\d+),[^\n]*per day/gi)].map((m) => Number(m[1]))[0];
     return {
       zero: [...msg.matchAll(/\blimit:\s*(\d+)/g)].some((m) => Number(m[1]) === 0),
+      rpd: Number.isFinite(rpd) ? rpd : null, // requests per day, when that is the quota that ran out
       daily: /PerDay|per day/i.test(ids),
       free: /free.?tier/i.test(ids),
       model: violations.find((v) => v.quotaDimensions?.model)?.quotaDimensions.model || (msg.match(/\bmodel:\s*([\w.-]+)/) || [])[1] || "",
@@ -3166,6 +3253,7 @@
     const tb = req.quick ? 0 : thinkBudget();
     const cands = await geminiCandidates(signal);
     const autoChoice = !/^gemini-/.test((activeModel().model || "").trim().replace(/^models\//, ""));
+    const entry = activeModel(); // counted against this model's key, even if you switch models while it answers
     let lastErr = null;
     for (let ci = 0; ci < cands.length; ci++) {
       const mid = cands[ci];
@@ -3179,12 +3267,14 @@
           else if (/gemini-(3|4)/.test(mid)) body.generationConfig.thinkingConfig = { thinkingLevel: "low" };
         }
         let got = false, gotText = false;
-        const srcs = new Map(), seenQ = new Set();
+        const srcs = new Map(), seenQ = new Set(), tok = { in: 0, out: 0 };
         try {
           const url = `${GEMINI_BASE}/models/${encodeURIComponent(mid)}:streamGenerateContent?alt=sse`;
           for await (const j of sseEvents(resilientChunks(url, headers, JSON.stringify(body), signal, 2))) {
             if (j.error) { const err = new Error(j.error.message || "Gemini API error"); err.status = Number(j.error.code); err.quota = quotaOf(j.error); throw err; }
             got = true;
+            const um = j.usageMetadata; // running totals for this request; thinking is billed as output
+            if (um) { tok.in = (um.promptTokenCount || 0) + (um.toolUsePromptTokenCount || 0); tok.out = (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0); }
             if (j.promptFeedback?.blockReason) throw new Error("Gemini blocked this request (" + j.promptFeedback.blockReason + ")");
             const c = j.candidates?.[0];
             if (!c) continue;
@@ -3203,6 +3293,7 @@
           if (srcs.size) yield { t: "sources", d: [...srcs.values()].slice(0, 8) };
           return;
         } catch (e) {
+          if (e.status === 429) usage.limit(entry, mid, e.quota);
           if (e.name === "AbortError" || got) throw e;
           const m = String(e.message || "");
           if (useThink && /thinking|thought/i.test(m)) { useThink = false; continue; } // this model doesn't take that setting
@@ -3213,6 +3304,8 @@
           } // other models can have separate quota buckets
           if (/^404\b|not found|not supported|no longer available|deprecated/i.test(m) && !/search|ground|tool/i.test(m) && ci < cands.length - 1) { lastErr = e; break; } // try the next model
           throw e;
+        } finally {
+          if (got) usage.add(entry, mid, tok); // also when the reader stops early: Google counted the request all the same
         }
       }
     }
@@ -3260,10 +3353,12 @@
     const hang = prov === "apple" ? new AbortController() : null, both = hang ? AbortSignal.any([hang.signal, ...(signal ? [signal] : [])]) : signal;
     let hangTimer = null;
     const alive = () => { if (hang) { clearTimeout(hangTimer); hangTimer = setTimeout(() => hang.abort(), 100000); } };
+    const entry = activeModel(), usedModel = model(); // for the usage count in the model menu
     try {
     for (let tryNo = 0; ; tryNo++) {
     if (cflags) body = claudeBody(cflags, model(), req, system);
     let started = false;
+    const tok = { in: 0, out: 0 };
     alive();
     try {
     for await (const j of sseEvents(resilientChunks(url, headers, JSON.stringify(body), both))) {
@@ -3271,6 +3366,13 @@
       alive();
       if (prov === "anthropic") {
         if (j.type === "error") throw new Error(j.error?.message || "API error");
+        // the input (cached or not) comes first, then the output so far
+        const u = j.type === "message_start" ? j.message?.usage : j.type === "message_delta" ? j.usage : null;
+        if (u) {
+          const inTok = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+          if (inTok) tok.in = inTok;
+          if (u.output_tokens) tok.out = u.output_tokens;
+        }
         if (j.type === "content_block_start") {
           const cb = j.content_block || {};
           // the newer search tool also runs code server-side to filter what it read; only the searches themselves are shown
@@ -3289,6 +3391,7 @@
         }
       } else {
         if (j.error) throw new Error(j.error.message || "API error");
+        if (j.usage) { tok.in = j.usage.prompt_tokens || 0; tok.out = j.usage.completion_tokens || 0; } // servers that report it, usually in the last chunk
         const dl = j.choices?.[0]?.delta || j.choices?.[0]?.message;
         if (!dl) continue;
         for (const tc of dl.tool_calls || []) {
@@ -3318,6 +3421,8 @@
         else if (!cflags && body.reasoning_effort && e.status === 400 && /reasoning/i.test(String(e.message || ""))) { noReasoning.add(model()); delete body.reasoning_effort; continue; }
       }
       throw e;
+    } finally {
+      if (started) usage.add(entry, usedModel, tok); // only cloud models are counted (not Apple Intelligence or local servers)
     }
     }
     } finally { clearTimeout(hangTimer); }
@@ -8178,7 +8283,7 @@
           if (responseStatus(e) === 429 && provider() === "gemini") {
             errRow.append(
               h("button", { className: "dia-mini", textContent: "Choose another model", onclick: () => openModels() }),
-              h("button", { className: "dia-mini", textContent: "Check Gemini limits", onclick: () => openLink("https://aistudio.google.com/rate-limit?timeRange=last-28-days") }));
+              h("button", { className: "dia-mini", textContent: "Check Gemini limits", onclick: () => openLink(GEMINI_USAGE_URL) }));
           }
           if (lastU?.refs?.length && !e.setup) errRow.append(h("button", { className: "dia-mini", textContent: "Retry without attachments", onclick: () => {
             if (busy) return; lastU.refs = []; block.remove(); generate(); } }));
@@ -8900,17 +9005,61 @@
     }
 
     // ----- model picker -----
+    // Under each cloud model: what the sidebar has sent it today, out of the daily limit once Google has stated one (see "Usage").
+    const fmtTok = (n) => n < 1000 ? String(n) : n < 1e6 ? `${+(n / 1e3).toFixed(n < 1e4 ? 1 : 0)}K` : `${+(n / 1e6).toFixed(1)}M`;
+    function usageLines(m, d) {
+      const scope = usageScope(m) + ":", gem = m.type === "gemini", id = gem ? exactModel(m) : m.model;
+      // "Newest Flash" and the like: the models it used today, and the others of its kind (another entry may have used the same quota)
+      const exact = !gem || /^gemini-/.test(id), kind = /^(flash-lite|pro)$/.test(id) ? id : "flash";
+      const ofKind = (k) => (k.slice(scope.length).match(/^gemini-\d+(?:\.\d+)?-(flash-lite|flash|pro)(?:-|$)/) || [])[1] === kind;
+      const keys = exact ? [scope + id] : [...new Set([...Object.keys(d.models), ...Object.keys(d.limits)])]
+        .filter((k) => k.startsWith(scope) && (d.models[k]?.via?.includes(m.id) || ofKind(k)));
+      const line = (text, cls) => h("span", { className: "dia-usage-line" + (cls ? " " + cls : ""), textContent: text });
+      const bar = (f, cls) => {
+        const fill = h("span", { className: "dia-usage-fill" + (cls ? " " + cls : "") });
+        fill.style.width = `${Math.min(100, Math.max(3, f * 100))}%`;
+        return h("span", { className: "dia-usage-bar" }, fill);
+      };
+      const out = [];
+      for (const k of keys.sort((a, b) => (d.models[b]?.req || 0) - (d.models[a]?.req || 0)).slice(0, 2)) {
+        const u = d.models[k], l = d.limits[k] || {}, name = exact ? "" : k.slice(scope.length) + ": ";
+        if (l.zero) { out.push(line(name + (l.free ? "Not in your free tier: Google gives this key no quota for it" : "Google gives this key no quota for it"), "dia-u-full")); continue; }
+        const req = u?.req || 0, tokens = (u?.in || 0) + (u?.out || 0), lim = l.rpd > 0 ? l.rpd : 0;
+        const cls = lim && req >= lim ? "dia-u-full" : lim && req >= lim * 0.8 ? "dia-u-warn" : "";
+        let text = !req && !lim ? "No requests today" : `${req}${lim ? ` of ${lim}` : ""} request${lim || req !== 1 ? "s" : ""} today`;
+        if (lim && req >= lim) text = `Daily limit reached (${lim} requests)${gem ? ` · resets in ${waitText(untilPacificMidnight())}` : ""}`;
+        else if (tokens) text += ` · ${fmtTok(tokens)} tokens`;
+        out.push(line(name + text, cls));
+        if (lim) out.push(bar(req / lim, cls));
+      }
+      return out.length ? out : [line("No requests today")];
+    }
     function openModelMenu() {
       if (hmenuKind === "models") { closeHMenu(); return; }
       closeHMenu();
-      const cur = activeModel();
+      const cur = activeModel(), models = allModels(), slots = [];
+      const choices = models.map((m) => {
+        const el = menuChoice(m.id === cur.id ? "check" : null, m.name, modelSub(m), () => pickModel(m), m.id === cur.id);
+        if (usageCounted(m)) {
+          const slot = h("span", { className: "dia-usage", title: m.type === "gemini"
+            ? "What this sidebar has sent since midnight Pacific time, when Google's daily limits reset. Other apps using the same key aren't counted."
+            : "What this sidebar has sent since midnight. Other apps using the same key aren't counted." });
+          el.querySelector(".dia-menu-choice-main").append(slot);
+          slots.push([m, slot]);
+        }
+        return el;
+      });
+      const fill = (d) => { for (const [m, slot] of slots) slot.replaceChildren(...usageLines(m, d)); };
+      fill(usage.now());
+      if (slots.length) usage.read().then(fill); // and what other windows have sent
       showHMenu("models", ".dia-modelbtn", "dia-mmenu",
-        ...allModels().map((m) => menuChoice(m.id === cur.id ? "check" : null, m.name, modelSub(m), () => pickModel(m), m.id === cur.id)),
+        ...choices,
         // macOS 27 has its own server, and only its terms stand between you and using it
         ...(cur.builtin && fmStateWas === "terms" ? [menuChoice("spark", "Use it without AFM Server…", "One command in Terminal, once", () => openOnboarding("apple"))] : []),
         h("div", { className: "dia-menu-rule" }),
         effortControl(),
         h("div", { className: "dia-menu-rule" }),
+        ...(models.some((m) => m.type === "gemini") ? [menuChoice("gauge", "Gemini usage and limits", "Google's own figures in AI Studio, other apps included", () => openLink(GEMINI_USAGE_URL))] : []),
         menuChoice("plus", "Add or manage models…", "Gemini, Ollama, LM Studio, OpenRouter…", () => openModels()));
     }
     // the model applies to the next message; it is shared by every chat and window
