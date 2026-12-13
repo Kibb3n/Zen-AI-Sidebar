@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.14.1
+
+- **Newest Flash-Lite works again.** It picked the newest model with "flash-lite" in its name, which is now `gemini-3.8-flash-lite-tts`, a text-to-speech model. That model turns down the instructions every chat sends, so each message failed with "Developer instruction is not enabled for this model". Newest Flash, Flash-Lite and Pro now only pick models that can chat, and skip speech, image and transcription models. Newest Flash could also fall back to a speech model when its first choice was busy.
+- **Gemini quota errors say what actually happened.** Google's reply names the quota that ran out, but the sidebar showed the same "rate-limited" message every time, which sounded like you had used too much. Now:
+  - A model the Gemini API's free tier doesn't include (Google gives it a limit of 0) is named as such. It fails from the very first message, so waiting won't help: choose a model the free tier includes, such as Newest Flash, or turn on billing.
+  - A daily quota that's used up says it resets at midnight Pacific time, and how long that is from now.
+  - Too many requests in a minute says how many seconds to wait.
+- **No pointless retries.** When a model has no quota, today's quota is gone, or Google asks for a wait longer than 10 seconds, the error now shows straight away instead of after retrying.
+- The model menu no longer lists Gemini's transcription models, which can't chat.
+
 ## 1.14.0
 
 **Memory, as in Dia**
